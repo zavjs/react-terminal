@@ -1,6 +1,6 @@
 import { useRef, useEffect, useCallback, useState, useMemo } from 'react';
 import { nanoid } from 'nanoid';
-import type { TerminalProps, Tree, Bus } from './types';
+import type { TerminalProps, Tree, Bus, Program } from './types';
 import { useTerminal } from './hooks/useTerminal';
 import { SettingsModal } from './components/SettingsModal';
 import { SettingsDrawer } from './components/SettingsDrawer';
@@ -13,15 +13,22 @@ const GearIcon = () => (
   </svg>
 );
 
-type Tab = { id: string; label: string };
+type Tab = { id: string; label: string; program?: Program };
 
-const TerminalPane = (props: TerminalProps) => {
+type TerminalPaneProps = TerminalProps & {
+  autoStart?: Program;
+  tabId?: string;
+  registry?: React.MutableRefObject<Map<string, AbortController>>;
+};
+
+const TerminalPane = (props: TerminalPaneProps) => {
+  const { autoStart, tabId, registry, ...terminalProps } = props;
   const {
     log, lastLogin, prompt,
     submitInput, submitProgramInput, abortProgram,
-    navigateHistory, clearLog, complete,
+    launchProgram, navigateHistory, clearLog, complete,
     isProgramRunning,
-  } = useTerminal(props);
+  } = useTerminal(terminalProps);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLDivElement>(null);
@@ -29,6 +36,18 @@ const TerminalPane = (props: TerminalProps) => {
   const completionIdxRef = useRef(0);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
+
+  // Start the tab's program exactly once. The registry check prevents a
+  // second fire under StrictMode — the first run registers the AC, so the
+  // second run finds it and skips. Cleanup does not abort (only closeTab does).
+  useEffect(() => {
+    if (!autoStart || !tabId || !registry) return;
+    if (registry.current.has(tabId)) return;
+    const ac = new AbortController();
+    registry.current.set(tabId, ac);
+    launchProgram(autoStart, [], ac);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (containerRef.current) {
@@ -169,9 +188,20 @@ const Terminal = (props: TerminalProps) => {
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sharedTree, setSharedTree] = useState<Tree>(initialTree);
-  const [tabList, setTabList] = useState<Tab[]>(() => [{ id: nanoid(), label: 'Terminal 1' }]);
+  const [tabList, setTabList] = useState<Tab[]>(() => {
+    if (Array.isArray(tabs)) {
+      return tabs.map(cfg => ({ id: nanoid(), label: cfg.label, program: cfg.program }));
+    }
+    return [{ id: nanoid(), label: 'Terminal 1' }];
+  });
   const [activeId, setActiveId] = useState<string>(() => tabList[0].id);
   const tabCounter = useRef(2);
+  const registry = useRef(new Map<string, AbortController>());
+
+  useEffect(() => {
+    const reg = registry.current;
+    return () => { reg.forEach(ac => ac.abort()); reg.clear(); };
+  }, []);
 
   const sharedBus = useMemo<Bus>(() => {
     const handlers = new Map<string, Set<(payload?: unknown) => void>>();
@@ -199,6 +229,8 @@ const Terminal = (props: TerminalProps) => {
     const next = tabList.filter(t => t.id !== id);
     setTabList(next);
     if (activeId === id) setActiveId(next[Math.min(idx, next.length - 1)].id);
+    registry.current.get(id)?.abort();
+    registry.current.delete(id);
   };
 
   const handleWrapperKeyDown = useCallback((event: React.KeyboardEvent) => {
@@ -217,9 +249,11 @@ const Terminal = (props: TerminalProps) => {
 
   const hasSettings = profiles && profile && onProfileChange;
 
+  const hasTabs = tabs !== false && tabs !== undefined && (tabs === true || Array.isArray(tabs));
+
   return (
     <div className={styles.wrapper} style={cssVars} onKeyDown={handleWrapperKeyDown}>
-      {tabs ? (
+      {hasTabs ? (
         <div className={styles.tabBar}>
           <div className={styles.dots}>
             <span className={`${styles.barOption} ${styles.red}`} />
@@ -272,7 +306,7 @@ const Terminal = (props: TerminalProps) => {
         </div>
       )}
 
-      {tabs ? (
+      {hasTabs ? (
         <div className={styles.tabContent}>
           {tabList.map(tab => (
             <div
@@ -280,7 +314,15 @@ const Terminal = (props: TerminalProps) => {
               className={styles.tabPane}
               style={{ display: tab.id === activeId ? 'block' : 'none' }}
             >
-              <TerminalPane {...props} tree={sharedTree} onTreeChange={setSharedTree} bus={props.bus ?? sharedBus} />
+              <TerminalPane
+                {...props}
+                tree={sharedTree}
+                onTreeChange={setSharedTree}
+                bus={props.bus ?? sharedBus}
+                autoStart={tab.program}
+                tabId={tab.id}
+                registry={registry}
+              />
             </div>
           ))}
         </div>
@@ -311,4 +353,4 @@ const Terminal = (props: TerminalProps) => {
 };
 
 export default Terminal;
-export type { TerminalProps, Command, CommandResult, Tree, TerminalProfile, CursorStyle, Program, ProgramCtx, Bus } from './types';
+export type { TerminalProps, TabConfig, Command, CommandResult, Tree, TerminalProfile, CursorStyle, Program, ProgramCtx, Bus } from './types';

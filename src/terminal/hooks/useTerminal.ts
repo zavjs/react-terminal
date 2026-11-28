@@ -63,8 +63,8 @@ export const useTerminal = ({
     setLog(prev => [...prev, ...entries]);
   }, []);
 
-  const launchProgram = useCallback((program: Program, argv: string[]) => {
-    const ac = new AbortController();
+  const launchProgram = useCallback((program: Program, argv: string[], externalAc?: AbortController) => {
+    const ac = externalAc ?? new AbortController();
     abortControllerRef.current = ac;
     inputQueueRef.current = [];
     setIsProgramRunning(true);

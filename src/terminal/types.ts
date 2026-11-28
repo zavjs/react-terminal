@@ -80,6 +80,11 @@ export type TerminalProfile = {
   // future: keyboard: TerminalKeyboardSettings;
 };
 
+export type TabConfig = {
+  label: string;
+  program?: Program;
+};
+
 export type TerminalProps = {
   commands?: Command[];
   username?: string;
@@ -87,7 +92,7 @@ export type TerminalProps = {
   initialTree?: Tree;
   tree?: Tree;
   onTreeChange?: (tree: Tree) => void;
-  tabs?: boolean;
+  tabs?: boolean | TabConfig[];
   onCommand?: (command: string, result: CommandResult) => void;
   profiles?: TerminalProfile[];
   profile?: TerminalProfile;
