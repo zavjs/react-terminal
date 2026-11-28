@@ -1,8 +1,9 @@
 import { useState, useCallback, useMemo, useRef } from 'react';
 import { nanoid } from 'nanoid';
-import type { Tree, LogEntry, TerminalProps, Bus } from '../types';
+import type { Tree, LogEntry, TerminalProps, Bus, Program } from '../types';
 import { resolveCommands } from '../commands';
 import { runCommand } from '../utils/runCommand';
+import { parse } from '../utils/lex';
 import { useCompletion } from './useCompletion';
 import { makeProgramCtx } from '../utils/makeProgramCtx';
 
@@ -44,6 +45,7 @@ export const useTerminal = ({
   const [isProgramRunning, setIsProgramRunning] = useState(false);
 
   const promptResolverRef = useRef<((value: string) => void) | null>(null);
+  const inputQueueRef = useRef<string[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
   const treeRef = useRef(tree);
   treeRef.current = tree;
@@ -60,6 +62,36 @@ export const useTerminal = ({
     }));
     setLog(prev => [...prev, ...entries]);
   }, []);
+
+  const launchProgram = useCallback((program: Program, argv: string[]) => {
+    const ac = new AbortController();
+    abortControllerRef.current = ac;
+    inputQueueRef.current = [];
+    setIsProgramRunning(true);
+
+    const ctx = makeProgramCtx({
+      argv,
+      signal: ac.signal,
+      appendLog,
+      promptResolverRef,
+      inputQueueRef,
+      treeRef,
+      bus: externalBus ?? NOP_BUS,
+    });
+
+    program.run(ctx)
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        const msg = err instanceof Error ? err.message : String(err);
+        appendLog(`${program.name}: ${msg}`, 'error');
+      })
+      .finally(() => {
+        abortControllerRef.current = null;
+        promptResolverRef.current = null;
+        inputQueueRef.current = [];
+        setIsProgramRunning(false);
+      });
+  }, [appendLog, externalBus]);
 
   const execute = useCallback((raw: string) => {
     const { command, result, newTree, outputRedirected, redirectError } =
@@ -78,27 +110,9 @@ export const useTerminal = ({
     onCommand?.(command, result);
 
     if (result.program) {
-      const program = result.program;
-      const ac = new AbortController();
-      abortControllerRef.current = ac;
-      setIsProgramRunning(true);
-
-      const ctx = makeProgramCtx({
-        argv: raw.trim().split(/\s+/),
-        signal: ac.signal,
-        appendLog,
-        promptResolverRef,
-        treeRef,
-        bus: externalBus ?? NOP_BUS,
-      });
-
-      program.run(ctx).finally(() => {
-        abortControllerRef.current = null;
-        promptResolverRef.current = null;
-        setIsProgramRunning(false);
-      });
+      launchProgram(result.program, parse(raw).argv);
     }
-  }, [tree, cwd, allCommands, appendLog, onCommand, setTree, externalBus]);
+  }, [tree, cwd, allCommands, appendLog, onCommand, setTree, launchProgram]);
 
   const submitInput = useCallback((value: string, currentPrompt: string) => {
     setLog(prev => [...prev, { id: nanoid(), type: 'echo', prompt: currentPrompt, command: value }]);
@@ -113,6 +127,8 @@ export const useTerminal = ({
     if (resolver) {
       promptResolverRef.current = null;
       resolver(value);
+    } else {
+      inputQueueRef.current.push(value);
     }
   }, []);
 
@@ -147,6 +163,7 @@ export const useTerminal = ({
     submitInput,
     submitProgramInput,
     abortProgram,
+    launchProgram,
     navigateHistory,
     clearLog,
     complete,
