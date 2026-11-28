@@ -24,7 +24,7 @@ type TerminalPaneProps = TerminalProps & {
 const TerminalPane = (props: TerminalPaneProps) => {
   const { autoStart, tabId, registry, ...terminalProps } = props;
   const {
-    log, lastLogin, prompt, programPrompt,
+    log, lastLogin, prompt, programPrompt, inputLocked,
     submitInput, submitProgramInput, abortProgram,
     launchProgram, navigateHistory, navigateProgramHistory, programCompleterRef,
     clearLog, complete,
@@ -46,7 +46,7 @@ const TerminalPane = (props: TerminalPaneProps) => {
     if (registry.current.has(tabId)) return;
     const ac = new AbortController();
     registry.current.set(tabId, ac);
-    launchProgram(autoStart, [], ac);
+    launchProgram(autoStart, [], ac, { isFirstProgram: true });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -74,6 +74,7 @@ const TerminalPane = (props: TerminalPaneProps) => {
   };
 
   const handleKeyDown = useCallback((event: React.KeyboardEvent) => {
+    if (inputLocked) return;
     if (event.key === 'Tab') {
       event.preventDefault();
       if (isProgramRunning) {
@@ -155,7 +156,7 @@ const TerminalPane = (props: TerminalPaneProps) => {
       clearLog();
       return;
     }
-  }, [prompt, submitInput, submitProgramInput, abortProgram, isProgramRunning, navigateHistory, navigateProgramHistory, programCompleterRef, setInputValue, clearLog, complete]);
+  }, [prompt, submitInput, submitProgramInput, abortProgram, isProgramRunning, inputLocked, navigateHistory, navigateProgramHistory, programCompleterRef, setInputValue, clearLog, complete]);
 
   return (
     <div
@@ -191,7 +192,7 @@ const TerminalPane = (props: TerminalPaneProps) => {
           <div
             ref={inputRef}
             className={styles.input}
-            contentEditable
+            contentEditable={!inputLocked}
             suppressContentEditableWarning
             onKeyDown={handleKeyDown}
           />

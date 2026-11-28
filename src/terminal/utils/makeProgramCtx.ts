@@ -12,6 +12,7 @@ type ProgramCtxOptions = {
   setProgramPrompt: (label: string) => void;
   setEchoEnabled: (on: boolean) => void;
   setProgramCompleter: (fn: ((input: string) => string[]) | null) => void;
+  setInterruptHandler: (handler: (() => void) | null) => void;
 };
 
 export function makeProgramCtx({
@@ -25,6 +26,7 @@ export function makeProgramCtx({
   setProgramPrompt,
   setEchoEnabled,
   setProgramCompleter,
+  setInterruptHandler,
 }: ProgramCtxOptions): ProgramCtx {
   // Track subscriptions so they can be removed automatically when the program exits.
   const busUnsubs: Array<() => void> = [];
@@ -61,5 +63,6 @@ export function makeProgramCtx({
     setPrompt: (label) => setProgramPrompt(label),
     setEcho: (on) => setEchoEnabled(on),
     setCompleter: (fn) => setProgramCompleter(fn),
+    onInterrupt: (handler) => setInterruptHandler(handler),
   };
 }

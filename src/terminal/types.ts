@@ -27,6 +27,7 @@ export type ProgramCtx = {
   setPrompt(label: string): void;
   setEcho(on: boolean): void;
   setCompleter(fn: ((input: string) => string[]) | null): void;
+  onInterrupt(handler: () => void): void;
 };
 
 export type Program = {

@@ -44,7 +44,9 @@ export const useTerminal = ({
   const [lastLogin] = useState(() => new Date().toUTCString());
   const [isProgramRunning, setIsProgramRunning] = useState(false);
   const [programPrompt, setProgramPrompt] = useState<string | null>(null);
+  const [inputLocked, setInputLocked] = useState(false);
   const echoEnabledRef = useRef(true);
+  const interruptHandlerRef = useRef<(() => void) | null>(null);
 
   const promptResolverRef = useRef<((value: string) => void) | null>(null);
   const inputQueueRef = useRef<string[]>([]);
@@ -68,11 +70,12 @@ export const useTerminal = ({
     setLog(prev => [...prev, ...entries]);
   }, []);
 
-  const launchProgram = useCallback((program: Program, argv: string[], externalAc?: AbortController) => {
+  const launchProgram = useCallback((program: Program, argv: string[], externalAc?: AbortController, opts?: { isFirstProgram?: boolean }) => {
     const ac = externalAc ?? new AbortController();
     abortControllerRef.current = ac;
     inputQueueRef.current = [];
     echoEnabledRef.current = true;
+    interruptHandlerRef.current = null;
     programHistoryRef.current = [];
     programHistoryIndexRef.current = -1;
     programCompleterRef.current = null;
@@ -90,6 +93,7 @@ export const useTerminal = ({
       setProgramPrompt,
       setEchoEnabled: (on) => { echoEnabledRef.current = on; },
       setProgramCompleter: (fn) => { programCompleterRef.current = fn; },
+      setInterruptHandler: (handler) => { interruptHandlerRef.current = handler; },
     });
 
     program.run(ctx)
@@ -103,11 +107,16 @@ export const useTerminal = ({
         promptResolverRef.current = null;
         inputQueueRef.current = [];
         echoEnabledRef.current = true;
+        interruptHandlerRef.current = null;
         programHistoryRef.current = [];
         programHistoryIndexRef.current = -1;
         programCompleterRef.current = null;
         setIsProgramRunning(false);
         setProgramPrompt(null);
+        if (opts?.isFirstProgram) {
+          appendLog('[Process completed]', 'output');
+          setInputLocked(true);
+        }
       });
   }, [appendLog, externalBus]);
 
@@ -175,7 +184,12 @@ export const useTerminal = ({
   }, []);
 
   const abortProgram = useCallback(() => {
-    abortControllerRef.current?.abort();
+    const handler = interruptHandlerRef.current;
+    if (handler) {
+      handler();
+    } else {
+      abortControllerRef.current?.abort();
+    }
   }, []);
 
   const navigateHistory = useCallback((dir: 'up' | 'down'): string | null => {
@@ -203,6 +217,7 @@ export const useTerminal = ({
     lastLogin,
     prompt,
     programPrompt,
+    inputLocked,
     submitInput,
     submitProgramInput,
     abortProgram,
