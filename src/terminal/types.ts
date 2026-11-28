@@ -97,6 +97,7 @@ export type TerminalProps = {
   tree?: Tree;
   onTreeChange?: (tree: Tree) => void;
   tabs?: boolean | TabConfig[];
+  services?: Program[];
   onCommand?: (command: string, result: CommandResult) => void;
   profiles?: TerminalProfile[];
   profile?: TerminalProfile;

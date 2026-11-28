@@ -22,6 +22,8 @@ export const useTerminal = ({
   onCommand,
   bus: externalBus,
 }: TerminalProps) => {
+  const bus = useMemo(() => externalBus ?? NOP_BUS, [externalBus]);
+
   const [internalTree, setInternalTree] = useState<Tree>(initialTree);
   const isControlled = useRef(controlledTree !== undefined).current;
   const onTreeChangeRef = useRef(onTreeChange);
@@ -89,7 +91,7 @@ export const useTerminal = ({
       promptResolverRef,
       inputQueueRef,
       treeRef,
-      bus: externalBus ?? NOP_BUS,
+      bus,
       setProgramPrompt,
       setEchoEnabled: (on) => { echoEnabledRef.current = on; },
       setProgramCompleter: (fn) => { programCompleterRef.current = fn; },
@@ -118,7 +120,7 @@ export const useTerminal = ({
           setInputLocked(true);
         }
       });
-  }, [appendLog, externalBus]);
+  }, [appendLog, bus]);
 
   const execute = useCallback((raw: string) => {
     const { command, result, newTree, outputRedirected, redirectError } =
@@ -136,10 +138,13 @@ export const useTerminal = ({
 
     onCommand?.(command, result);
 
+    const argv = parse(raw).argv;
+    bus.send('shell:command', { raw, command, argv, cwd, ok: !result.error });
+
     if (result.program) {
-      launchProgram(result.program, parse(raw).argv);
+      launchProgram(result.program, argv);
     }
-  }, [tree, cwd, allCommands, appendLog, onCommand, setTree, launchProgram]);
+  }, [tree, cwd, allCommands, appendLog, onCommand, setTree, launchProgram, bus]);
 
   const submitInput = useCallback((value: string, currentPrompt: string) => {
     setLog(prev => [...prev, { id: nanoid(), type: 'echo', prompt: currentPrompt, command: value }]);

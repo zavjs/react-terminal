@@ -2,6 +2,7 @@ import { useRef, useEffect, useCallback, useState, useMemo } from 'react';
 import { nanoid } from 'nanoid';
 import type { TerminalProps, Tree, Bus, Program } from './types';
 import { useTerminal } from './hooks/useTerminal';
+import { useBackgroundServices } from './hooks/useBackgroundServices';
 import { SettingsModal } from './components/SettingsModal';
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { ansiToSpans } from './utils/ansi';
@@ -210,10 +211,13 @@ const Terminal = (props: TerminalProps) => {
     onProfileChange,
     tabs = false,
     initialTree = {},
+    services,
   } = props;
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sharedTree, setSharedTree] = useState<Tree>(initialTree);
+  const sharedTreeRef = useRef(sharedTree);
+  sharedTreeRef.current = sharedTree;
   const [tabList, setTabList] = useState<Tab[]>(() => {
     if (Array.isArray(tabs)) {
       return tabs.map(cfg => ({ id: nanoid(), label: cfg.label, program: cfg.program }));
@@ -242,6 +246,10 @@ const Terminal = (props: TerminalProps) => {
       },
     };
   }, []);
+
+  const activeBus = props.bus ?? sharedBus;
+
+  useBackgroundServices(services, activeBus, sharedTreeRef, registry);
 
   const addTab = () => {
     const id = nanoid();
@@ -344,7 +352,7 @@ const Terminal = (props: TerminalProps) => {
                 {...props}
                 tree={sharedTree}
                 onTreeChange={setSharedTree}
-                bus={props.bus ?? sharedBus}
+                bus={activeBus}
                 autoStart={tab.program}
                 tabId={tab.id}
                 registry={registry}
@@ -353,7 +361,7 @@ const Terminal = (props: TerminalProps) => {
           ))}
         </div>
       ) : (
-        <TerminalPane {...props} bus={props.bus ?? sharedBus} />
+        <TerminalPane {...props} bus={activeBus} />
       )}
 
       {hasSettings && settingsDisplay === 'modal' && settingsOpen && (
