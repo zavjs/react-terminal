@@ -9,6 +9,8 @@ type ProgramCtxOptions = {
   inputQueueRef: { current: string[] };
   treeRef: { current: Tree };
   bus: Bus;
+  setProgramPrompt: (label: string) => void;
+  setEchoEnabled: (on: boolean) => void;
 };
 
 export function makeProgramCtx({
@@ -19,6 +21,8 @@ export function makeProgramCtx({
   inputQueueRef,
   treeRef,
   bus,
+  setProgramPrompt,
+  setEchoEnabled,
 }: ProgramCtxOptions): ProgramCtx {
   // Track subscriptions so they can be removed automatically when the program exits.
   const busUnsubs: Array<() => void> = [];
@@ -42,7 +46,7 @@ export function makeProgramCtx({
     printError: (text) => appendLog(text, 'error'),
     prompt: (label?) => {
       if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
-      if (label) appendLog(label, 'output');
+      if (label !== undefined) setProgramPrompt(label);
       if (inputQueueRef.current.length > 0) {
         return Promise.resolve(inputQueueRef.current.shift()!);
       }
@@ -52,5 +56,7 @@ export function makeProgramCtx({
     signal,
     get tree() { return treeRef.current; },
     bus: managedBus,
+    setPrompt: (label) => setProgramPrompt(label),
+    setEcho: (on) => setEchoEnabled(on),
   };
 }

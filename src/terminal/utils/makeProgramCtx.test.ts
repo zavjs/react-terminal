@@ -22,6 +22,8 @@ const makeOpts = (overrides: Partial<Parameters<typeof makeProgramCtx>[0]> = {})
       inputQueueRef,
       treeRef,
       bus,
+      setProgramPrompt: vi.fn(),
+      setEchoEnabled: vi.fn(),
       ...overrides,
     },
   };

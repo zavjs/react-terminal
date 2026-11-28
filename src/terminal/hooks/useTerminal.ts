@@ -43,6 +43,8 @@ export const useTerminal = ({
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [lastLogin] = useState(() => new Date().toUTCString());
   const [isProgramRunning, setIsProgramRunning] = useState(false);
+  const [programPrompt, setProgramPrompt] = useState<string | null>(null);
+  const echoEnabledRef = useRef(true);
 
   const promptResolverRef = useRef<((value: string) => void) | null>(null);
   const inputQueueRef = useRef<string[]>([]);
@@ -67,7 +69,9 @@ export const useTerminal = ({
     const ac = externalAc ?? new AbortController();
     abortControllerRef.current = ac;
     inputQueueRef.current = [];
+    echoEnabledRef.current = true;
     setIsProgramRunning(true);
+    setProgramPrompt('');
 
     const ctx = makeProgramCtx({
       argv,
@@ -77,6 +81,8 @@ export const useTerminal = ({
       inputQueueRef,
       treeRef,
       bus: externalBus ?? NOP_BUS,
+      setProgramPrompt,
+      setEchoEnabled: (on) => { echoEnabledRef.current = on; },
     });
 
     program.run(ctx)
@@ -89,7 +95,9 @@ export const useTerminal = ({
         abortControllerRef.current = null;
         promptResolverRef.current = null;
         inputQueueRef.current = [];
+        echoEnabledRef.current = true;
         setIsProgramRunning(false);
+        setProgramPrompt(null);
       });
   }, [appendLog, externalBus]);
 
@@ -122,7 +130,9 @@ export const useTerminal = ({
   }, [execute]);
 
   const submitProgramInput = useCallback((value: string, currentPrompt: string) => {
-    setLog(prev => [...prev, { id: nanoid(), type: 'echo', prompt: currentPrompt, command: value }]);
+    if (echoEnabledRef.current) {
+      setLog(prev => [...prev, { id: nanoid(), type: 'echo', prompt: currentPrompt, command: value }]);
+    }
     const resolver = promptResolverRef.current;
     if (resolver) {
       promptResolverRef.current = null;
@@ -160,6 +170,7 @@ export const useTerminal = ({
     log,
     lastLogin,
     prompt,
+    programPrompt,
     submitInput,
     submitProgramInput,
     abortProgram,

@@ -24,7 +24,7 @@ type TerminalPaneProps = TerminalProps & {
 const TerminalPane = (props: TerminalPaneProps) => {
   const { autoStart, tabId, registry, ...terminalProps } = props;
   const {
-    log, lastLogin, prompt,
+    log, lastLogin, prompt, programPrompt,
     submitInput, submitProgramInput, abortProgram,
     launchProgram, navigateHistory, clearLog, complete,
     isProgramRunning,
@@ -162,7 +162,7 @@ const TerminalPane = (props: TerminalPaneProps) => {
           );
         })}
         <div className={styles.inputLine}>
-          <span className={styles.prompt}>{prompt}</span>
+          <span className={styles.prompt}>{programPrompt !== null ? programPrompt : prompt}</span>
           <div
             ref={inputRef}
             className={styles.input}

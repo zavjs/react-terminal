@@ -24,6 +24,8 @@ export type ProgramCtx = {
   signal: AbortSignal;
   tree: Tree;
   bus: Bus;
+  setPrompt(label: string): void;
+  setEcho(on: boolean): void;
 };
 
 export type Program = {
