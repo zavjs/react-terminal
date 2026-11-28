@@ -26,6 +26,7 @@ export type ProgramCtx = {
   bus: Bus;
   setPrompt(label: string): void;
   setEcho(on: boolean): void;
+  setCompleter(fn: ((input: string) => string[]) | null): void;
 };
 
 export type Program = {

@@ -49,6 +49,9 @@ export const useTerminal = ({
   const promptResolverRef = useRef<((value: string) => void) | null>(null);
   const inputQueueRef = useRef<string[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const programHistoryRef = useRef<string[]>([]);
+  const programHistoryIndexRef = useRef(-1);
+  const programCompleterRef = useRef<((input: string) => string[]) | null>(null);
   const treeRef = useRef(tree);
   treeRef.current = tree;
 
@@ -70,6 +73,9 @@ export const useTerminal = ({
     abortControllerRef.current = ac;
     inputQueueRef.current = [];
     echoEnabledRef.current = true;
+    programHistoryRef.current = [];
+    programHistoryIndexRef.current = -1;
+    programCompleterRef.current = null;
     setIsProgramRunning(true);
     setProgramPrompt('');
 
@@ -83,6 +89,7 @@ export const useTerminal = ({
       bus: externalBus ?? NOP_BUS,
       setProgramPrompt,
       setEchoEnabled: (on) => { echoEnabledRef.current = on; },
+      setProgramCompleter: (fn) => { programCompleterRef.current = fn; },
     });
 
     program.run(ctx)
@@ -96,6 +103,9 @@ export const useTerminal = ({
         promptResolverRef.current = null;
         inputQueueRef.current = [];
         echoEnabledRef.current = true;
+        programHistoryRef.current = [];
+        programHistoryIndexRef.current = -1;
+        programCompleterRef.current = null;
         setIsProgramRunning(false);
         setProgramPrompt(null);
       });
@@ -133,6 +143,8 @@ export const useTerminal = ({
     if (echoEnabledRef.current) {
       setLog(prev => [...prev, { id: nanoid(), type: 'echo', prompt: currentPrompt, command: value }]);
     }
+    programHistoryRef.current.push(value);
+    programHistoryIndexRef.current = -1;
     const resolver = promptResolverRef.current;
     if (resolver) {
       promptResolverRef.current = null;
@@ -140,6 +152,26 @@ export const useTerminal = ({
     } else {
       inputQueueRef.current.push(value);
     }
+  }, []);
+
+  const navigateProgramHistory = useCallback((dir: 'up' | 'down'): string | null => {
+    const h = programHistoryRef.current;
+    if (dir === 'up') {
+      const newIndex = programHistoryIndexRef.current === -1
+        ? h.length - 1
+        : Math.max(0, programHistoryIndexRef.current - 1);
+      if (h[newIndex] === undefined) return null;
+      programHistoryIndexRef.current = newIndex;
+      return h[newIndex];
+    }
+    if (programHistoryIndexRef.current === -1) return null;
+    const newIndex = programHistoryIndexRef.current + 1;
+    if (newIndex >= h.length) {
+      programHistoryIndexRef.current = -1;
+      return '';
+    }
+    programHistoryIndexRef.current = newIndex;
+    return h[newIndex];
   }, []);
 
   const abortProgram = useCallback(() => {
@@ -176,6 +208,8 @@ export const useTerminal = ({
     abortProgram,
     launchProgram,
     navigateHistory,
+    navigateProgramHistory,
+    programCompleterRef,
     clearLog,
     complete,
     isProgramRunning,

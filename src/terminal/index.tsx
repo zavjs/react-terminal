@@ -26,7 +26,8 @@ const TerminalPane = (props: TerminalPaneProps) => {
   const {
     log, lastLogin, prompt, programPrompt,
     submitInput, submitProgramInput, abortProgram,
-    launchProgram, navigateHistory, clearLog, complete,
+    launchProgram, navigateHistory, navigateProgramHistory, programCompleterRef,
+    clearLog, complete,
     isProgramRunning,
   } = useTerminal(terminalProps);
 
@@ -75,6 +76,20 @@ const TerminalPane = (props: TerminalPaneProps) => {
   const handleKeyDown = useCallback((event: React.KeyboardEvent) => {
     if (event.key === 'Tab') {
       event.preventDefault();
+      if (isProgramRunning) {
+        const completer = programCompleterRef.current;
+        if (!completer) return;
+        const input = inputRef.current?.textContent ?? '';
+        if (!completionsRef.current.length) {
+          completionsRef.current = completer(input);
+          completionIdxRef.current = 0;
+        }
+        const matches = completionsRef.current;
+        if (!matches.length) return;
+        setInputValue(matches[completionIdxRef.current]);
+        completionIdxRef.current = (completionIdxRef.current + 1) % matches.length;
+        return;
+      }
       const input = inputRef.current?.textContent ?? '';
       if (!completionsRef.current.length) {
         completionsRef.current = complete(input);
@@ -91,6 +106,11 @@ const TerminalPane = (props: TerminalPaneProps) => {
 
     if (event.key === 'ArrowUp') {
       event.preventDefault();
+      if (isProgramRunning) {
+        const value = navigateProgramHistory('up');
+        if (value !== null) setInputValue(value);
+        return;
+      }
       const value = navigateHistory('up');
       if (value !== null) setInputValue(value);
       return;
@@ -98,6 +118,11 @@ const TerminalPane = (props: TerminalPaneProps) => {
 
     if (event.key === 'ArrowDown') {
       event.preventDefault();
+      if (isProgramRunning) {
+        const value = navigateProgramHistory('down');
+        setInputValue(value ?? '');
+        return;
+      }
       const value = navigateHistory('down');
       setInputValue(value ?? '');
       return;
@@ -130,7 +155,7 @@ const TerminalPane = (props: TerminalPaneProps) => {
       clearLog();
       return;
     }
-  }, [prompt, submitInput, submitProgramInput, abortProgram, isProgramRunning, navigateHistory, setInputValue, clearLog, complete]);
+  }, [prompt, submitInput, submitProgramInput, abortProgram, isProgramRunning, navigateHistory, navigateProgramHistory, programCompleterRef, setInputValue, clearLog, complete]);
 
   return (
     <div
