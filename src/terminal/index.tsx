@@ -14,23 +14,25 @@ const GearIcon = () => (
   </svg>
 );
 
-type Tab = { id: string; label: string; program?: Program };
+type Tab = { id: string; label: string; program?: Program; unread?: boolean };
 
 type TerminalPaneProps = TerminalProps & {
   autoStart?: Program;
   tabId?: string;
   registry?: React.MutableRefObject<Map<string, AbortController>>;
+  onTitleChange?: (title: string) => void;
+  onOutput?: () => void;
 };
 
 const TerminalPane = (props: TerminalPaneProps) => {
-  const { autoStart, tabId, registry, ...terminalProps } = props;
+  const { autoStart, tabId, registry, onTitleChange, onOutput, ...terminalProps } = props;
   const {
     log, lastLogin, prompt, programPrompt, inputLocked,
     submitInput, submitProgramInput, abortProgram,
     launchProgram, navigateHistory, navigateProgramHistory, programCompleterRef,
     clearLog, complete,
     isProgramRunning,
-  } = useTerminal(terminalProps);
+  } = useTerminal({ ...terminalProps, onTitleChange, onOutput });
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLDivElement>(null);
@@ -299,9 +301,15 @@ const Terminal = (props: TerminalProps) => {
               <div
                 key={tab.id}
                 className={`${styles.tab} ${tab.id === activeId ? styles.activeTab : ''}`}
-                onClick={() => setActiveId(tab.id)}
+                onClick={() => {
+                  setActiveId(tab.id);
+                  setTabList(prev => prev.map(t => t.id === tab.id ? { ...t, unread: false } : t));
+                }}
               >
-                <span className={styles.tabLabel}>{tab.label}</span>
+                <span className={styles.tabLabel}>
+                  {tab.unread && <span className={styles.unreadDot}>•</span>}
+                  {tab.label}
+                </span>
                 {tabList.length > 1 && (
                   <button
                     className={styles.closeBtn}
@@ -356,6 +364,12 @@ const Terminal = (props: TerminalProps) => {
                 autoStart={tab.program}
                 tabId={tab.id}
                 registry={registry}
+                onTitleChange={(title) => setTabList(prev => prev.map(t => t.id === tab.id ? { ...t, label: title } : t))}
+                onOutput={() => {
+                  if (tab.id !== activeId) {
+                    setTabList(prev => prev.map(t => t.id === tab.id ? { ...t, unread: true } : t));
+                  }
+                }}
               />
             </div>
           ))}

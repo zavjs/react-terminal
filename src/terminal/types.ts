@@ -28,6 +28,7 @@ export type ProgramCtx = {
   setEcho(on: boolean): void;
   setCompleter(fn: ((input: string) => string[]) | null): void;
   onInterrupt(handler: () => void): void;
+  setTitle(title: string): void;
 };
 
 export type Program = {

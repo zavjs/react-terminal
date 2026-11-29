@@ -13,6 +13,7 @@ type ProgramCtxOptions = {
   setEchoEnabled: (on: boolean) => void;
   setProgramCompleter: (fn: ((input: string) => string[]) | null) => void;
   setInterruptHandler: (handler: (() => void) | null) => void;
+  setTabTitle: (title: string) => void;
 };
 
 export function makeProgramCtx({
@@ -27,6 +28,7 @@ export function makeProgramCtx({
   setEchoEnabled,
   setProgramCompleter,
   setInterruptHandler,
+  setTabTitle,
 }: ProgramCtxOptions): ProgramCtx {
   // Track subscriptions so they can be removed automatically when the program exits.
   const busUnsubs: Array<() => void> = [];
@@ -44,9 +46,14 @@ export function makeProgramCtx({
     },
   };
 
+  const OSC_TITLE = /\x1b\]0;([^\x07]*)\x07/g;
+
   return {
     argv,
-    print: (text) => appendLog(text, 'output'),
+    print: (text) => {
+      const stripped = text.replace(OSC_TITLE, (_, title) => { setTabTitle(title); return ''; });
+      appendLog(stripped, 'output');
+    },
     printError: (text) => appendLog(text, 'error'),
     prompt: (label?) => {
       if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
@@ -64,5 +71,6 @@ export function makeProgramCtx({
     setEcho: (on) => setEchoEnabled(on),
     setCompleter: (fn) => setProgramCompleter(fn),
     onInterrupt: (handler) => setInterruptHandler(handler),
+    setTitle: (title) => setTabTitle(title),
   };
 }

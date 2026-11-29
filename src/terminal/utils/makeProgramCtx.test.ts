@@ -26,6 +26,7 @@ const makeOpts = (overrides: Partial<Parameters<typeof makeProgramCtx>[0]> = {})
       setEchoEnabled: vi.fn(),
       setProgramCompleter: vi.fn(),
       setInterruptHandler: vi.fn(),
+      setTabTitle: vi.fn(),
       ...overrides,
     },
   };

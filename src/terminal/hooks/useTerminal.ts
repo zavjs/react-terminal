@@ -12,6 +12,11 @@ const NOP_BUS: Bus = {
   on: () => () => {},
 };
 
+type UseTerminalOptions = TerminalProps & {
+  onTitleChange?: (title: string) => void;
+  onOutput?: () => void;
+};
+
 export const useTerminal = ({
   commands: extraCommands = [],
   username = 'user',
@@ -21,7 +26,9 @@ export const useTerminal = ({
   onTreeChange,
   onCommand,
   bus: externalBus,
-}: TerminalProps) => {
+  onTitleChange,
+  onOutput,
+}: UseTerminalOptions) => {
   const bus = useMemo(() => externalBus ?? NOP_BUS, [externalBus]);
 
   const [internalTree, setInternalTree] = useState<Tree>(initialTree);
@@ -63,6 +70,9 @@ export const useTerminal = ({
 
   const prompt = `${machineName}:~${cwd.length ? '/' + cwd.join('/') : ''} ${username}$`;
 
+  const onOutputRef = useRef(onOutput);
+  onOutputRef.current = onOutput;
+
   const appendLog = useCallback((text: string | string[], type: 'output' | 'error' = 'output') => {
     const entries = (Array.isArray(text) ? text : [text]).map(t => ({
       id: nanoid(),
@@ -70,6 +80,7 @@ export const useTerminal = ({
       text: t,
     }));
     setLog(prev => [...prev, ...entries]);
+    onOutputRef.current?.();
   }, []);
 
   const launchProgram = useCallback((program: Program, argv: string[], externalAc?: AbortController, opts?: { isFirstProgram?: boolean }) => {
@@ -96,6 +107,7 @@ export const useTerminal = ({
       setEchoEnabled: (on) => { echoEnabledRef.current = on; },
       setProgramCompleter: (fn) => { programCompleterRef.current = fn; },
       setInterruptHandler: (handler) => { interruptHandlerRef.current = handler; },
+      setTabTitle: (title) => onTitleChange?.(title),
     });
 
     program.run(ctx)

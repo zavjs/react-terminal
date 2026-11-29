@@ -109,6 +109,12 @@
   text-overflow: ellipsis;
 }
 
+.unreadDot {
+  margin-right: 4px;
+  color: #4af;
+  font-size: 10px;
+}
+
 .closeBtn {
   background: none;
   border: none;

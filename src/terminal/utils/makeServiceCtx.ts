@@ -36,5 +36,6 @@ export function makeServiceCtx({ signal, bus, treeRef }: ServiceCtxOptions): Pro
     setEcho: () => {},
     setCompleter: () => {},
     onInterrupt: () => {},
+    setTitle: () => {},
   };
 }
