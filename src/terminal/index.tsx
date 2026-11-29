@@ -7,6 +7,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { ansiToSpans } from './utils/ansi';
 import { createBus } from './utils/bus';
+import { renderLine } from './utils/output';
 import styles from './Terminal.module.css';
 
 const GearIcon = () => (
@@ -28,7 +29,7 @@ type TerminalPaneProps = TerminalProps & {
 const TerminalPane = (props: TerminalPaneProps) => {
   const { autoStart, tabId, registry, onTitleChange, onOutput, ...terminalProps } = props;
   const {
-    log, lastLogin, prompt, programPrompt, inputLocked,
+    log, openLine, lastLogin, prompt, programPrompt, inputLocked,
     submitInput, submitProgramInput, abortProgram,
     launchProgram, navigateHistory, navigateProgramHistory, programCompleterRef,
     clearLog, complete,
@@ -58,7 +59,7 @@ const TerminalPane = (props: TerminalPaneProps) => {
     if (containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
-  }, [log]);
+  }, [log, openLine]);
 
   const setInputValue = useCallback((text: string) => {
     const el = inputRef.current;
@@ -191,6 +192,11 @@ const TerminalPane = (props: TerminalPaneProps) => {
             </div>
           );
         })}
+        {openLine && (
+          <div className={styles.outputLine}>
+            {ansiToSpans(renderLine(openLine))}
+          </div>
+        )}
         <div className={styles.inputLine}>
           <span className={styles.prompt}>{programPrompt !== null ? programPrompt : prompt}</span>
           <div

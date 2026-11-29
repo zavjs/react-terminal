@@ -6,6 +6,7 @@ import { runCommand } from '../utils/runCommand';
 import { parse } from '../utils/lex';
 import { useCompletion } from './useCompletion';
 import { makeProgramCtx } from '../utils/makeProgramCtx';
+import { applyOutput, renderLine, emptyLineState, type LineState } from '../utils/output';
 
 const NOP_BUS: Bus = {
   send: () => {},
@@ -48,6 +49,8 @@ export const useTerminal = ({
 
   const [cwd, setCwd] = useState<string[]>([]);
   const [log, setLog] = useState<LogEntry[]>([]);
+  const [openLine, setOpenLine] = useState<LineState | null>(null);
+  const openLineRef = useRef<LineState | null>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [lastLogin] = useState(() => new Date().toUTCString());
@@ -76,13 +79,50 @@ export const useTerminal = ({
   const onTitleChangeRef = useRef(onTitleChange);
   onTitleChangeRef.current = onTitleChange;
 
+  // Finalize the current open line into a log entry. No-op if none open.
+  const closeOpenLine = useCallback(() => {
+    const open = openLineRef.current;
+    if (!open) return;
+    const text = renderLine(open);
+    openLineRef.current = null;
+    setOpenLine(null);
+    setLog(prev => [...prev, { id: nanoid(), type: 'output', text }]);
+  }, []);
+
   const appendLog = useCallback((text: string | string[], type: 'output' | 'error' = 'output') => {
+    // Any pending open output is finalized first — never share a line with
+    // a line-based entry (error, echo).
+    closeOpenLine();
     const entries = (Array.isArray(text) ? text : [text]).map(t => ({
       id: nanoid(),
       type,
       text: t,
     }));
     setLog(prev => [...prev, ...entries]);
+    onOutputRef.current?.();
+  }, [closeOpenLine]);
+
+  // Byte-stream write path. Processes CR/LF/erase-line semantics through
+  // applyOutput, finalizing closed lines into log entries and keeping the
+  // trailing open line in a separate slot for in-place updates.
+  const writeOutput = useCallback((chunk: string) => {
+    if (!chunk) return;
+    const stateIn = openLineRef.current ?? emptyLineState();
+    const { closed, open } = applyOutput(stateIn, chunk);
+
+    if (closed.length) {
+      const entries = closed.map(line => ({
+        id: nanoid(),
+        type: 'output' as const,
+        text: renderLine(line),
+      }));
+      setLog(prev => [...prev, ...entries]);
+    }
+
+    const hasOpenVisible = open.cells.length > 0 || open.col > 0;
+    const next = hasOpenVisible ? open : null;
+    openLineRef.current = next;
+    setOpenLine(next);
     onOutputRef.current?.();
   }, []);
 
@@ -102,6 +142,7 @@ export const useTerminal = ({
       argv,
       signal: ac.signal,
       appendLog,
+      writeOutput,
       promptResolverRef,
       inputQueueRef,
       treeRef,
@@ -125,6 +166,8 @@ export const useTerminal = ({
         // Stale run: a newer program already owns this pane. Do not reset
         // state or lock input — that belongs to the live run.
         if (abortControllerRef.current !== ac) return;
+        // Finalize any line the program left open on exit.
+        closeOpenLine();
         abortControllerRef.current = null;
         promptResolverRef.current = null;
         inputQueueRef.current = [];
@@ -140,7 +183,7 @@ export const useTerminal = ({
           setInputLocked(true);
         }
       });
-  }, [appendLog, bus]);
+  }, [appendLog, writeOutput, closeOpenLine, bus]);
 
   const execute = useCallback((raw: string) => {
     const { command, result, newTree, outputRedirected, redirectError } =
@@ -148,7 +191,7 @@ export const useTerminal = ({
 
     if (newTree) setTree(newTree);
     if (result.cwd !== undefined) setCwd(result.cwd);
-    if (result.clear) setLog([]);
+    if (result.clear) { setLog([]); openLineRef.current = null; setOpenLine(null); }
 
     if (redirectError) appendLog(redirectError, 'error');
     else if (!outputRedirected) {
@@ -169,14 +212,16 @@ export const useTerminal = ({
   }, [tree, cwd, allCommands, appendLog, onCommand, setTree, launchProgram, bus]);
 
   const submitInput = useCallback((value: string, currentPrompt: string) => {
+    closeOpenLine();
     setLog(prev => [...prev, { id: nanoid(), type: 'echo', prompt: currentPrompt, command: value }]);
     setHistory(prev => [...prev, value]);
     setHistoryIndex(-1);
     execute(value);
-  }, [execute]);
+  }, [execute, closeOpenLine]);
 
   const submitProgramInput = useCallback((value: string, currentPrompt: string) => {
     if (echoEnabledRef.current) {
+      closeOpenLine();
       setLog(prev => [...prev, { id: nanoid(), type: 'echo', prompt: currentPrompt, command: value }]);
     }
     programHistoryRef.current.push(value);
@@ -188,7 +233,7 @@ export const useTerminal = ({
     } else {
       inputQueueRef.current.push(value);
     }
-  }, []);
+  }, [closeOpenLine]);
 
   const navigateProgramHistory = useCallback((dir: 'up' | 'down'): string | null => {
     const h = programHistoryRef.current;
@@ -236,11 +281,16 @@ export const useTerminal = ({
     return history[newIndex];
   }, [history, historyIndex]);
 
-  const clearLog = useCallback(() => setLog([]), []);
+  const clearLog = useCallback(() => {
+    setLog([]);
+    openLineRef.current = null;
+    setOpenLine(null);
+  }, []);
   const { complete } = useCompletion(tree, cwd, allCommands);
 
   return {
     log,
+    openLine,
     lastLogin,
     prompt,
     programPrompt,

@@ -170,6 +170,25 @@ describe('Terminal lifecycle', () => {
     unmount();
   });
 
+  it('closes an open line (no trailing \\n) when the program exits', async () => {
+    const prog: Program = {
+      name: 'half',
+      async run(ctx) {
+        ctx.write('abc');           // no trailing newline — line stays open
+        ctx.write('\r\x1b[2Kxyz');  // overwrite
+        // exit without closing
+      },
+    };
+    const { container, unmount } = render(
+      <Terminal tabs={[{ label: 'a', program: prog }]} />
+    );
+    await flush();
+    // Final line should render 'xyz' (open line was finalized on exit).
+    expect(container.textContent).toContain('xyz');
+    expect(container.textContent).not.toContain('abc');
+    unmount();
+  });
+
   it('output in an inactive tab sets the unread dot; activating the tab clears it', async () => {
     const bus = createBus();
     const bg: Program = {

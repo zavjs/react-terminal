@@ -49,7 +49,10 @@ function applyParams(params: number[], style: AnsiStyle): AnsiStyle {
 export function parseAnsi(text: string): AnsiSegment[] {
   if (!text.includes('\x1b')) return [{ text, style: {} }];
 
-  const re = /\x1b\[([0-9;]*)m/g;
+  // CSI = ESC '[' then parameter bytes (0x30–0x3F) then one final byte (0x40–0x7E).
+  // SGR (final 'm') updates style; any other final byte is silently skipped so
+  // raw escape codes never leak into rendered output.
+  const re = /\x1b\[([0-?]*)([@-~])/g;
   const segments: AnsiSegment[] = [];
   let style: AnsiStyle = {};
   let lastIndex = 0;
@@ -58,8 +61,12 @@ export function parseAnsi(text: string): AnsiSegment[] {
   while ((match = re.exec(text)) !== null) {
     const chunk = text.slice(lastIndex, match.index);
     if (chunk) segments.push({ text: chunk, style: { ...style } });
-    const params = match[1] ? match[1].split(';').map(Number) : [0];
-    style = applyParams(params, style);
+    if (match[2] === 'm') {
+      const paramStr = match[1];
+      const params = paramStr ? paramStr.split(';').map(Number) : [0];
+      style = applyParams(params, style);
+    }
+    // else: non-SGR CSI, skip silently
     lastIndex = match.index + match[0].length;
   }
 

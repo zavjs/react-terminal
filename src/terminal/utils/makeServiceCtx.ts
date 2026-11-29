@@ -13,6 +13,7 @@ export function makeServiceCtx({ signal, bus, treeRef }: ServiceCtxOptions): Pro
 
   return {
     argv: [],
+    write: () => {},
     print: () => {},
     printError: () => {},
     prompt: () => Promise.reject(new Error('services have no stdin')),

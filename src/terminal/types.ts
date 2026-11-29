@@ -17,6 +17,10 @@ export type Bus = {
 
 export type ProgramCtx = {
   argv: string[];
+  /** Write a raw chunk to stdout with no implied newline. Honors `\n`,
+   * `\r`, `\x1b[K`, `\x1b[2K`, and SGR (`\x1b[...m`) like a real terminal. */
+  write(chunk: string): void;
+  /** Convenience: `write(text + '\n')`. */
   print(text: string): void;
   printError(text: string): void;
   prompt(label?: string): Promise<string>;

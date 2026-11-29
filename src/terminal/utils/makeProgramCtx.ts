@@ -6,6 +6,7 @@ type ProgramCtxOptions = {
   argv: string[];
   signal: AbortSignal;
   appendLog: (text: string, type?: 'output' | 'error') => void;
+  writeOutput: (chunk: string) => void;
   promptResolverRef: { current: ((value: string) => void) | null };
   inputQueueRef: { current: string[] };
   treeRef: { current: Tree };
@@ -21,6 +22,7 @@ export function makeProgramCtx({
   argv,
   signal,
   appendLog,
+  writeOutput,
   promptResolverRef,
   inputQueueRef,
   treeRef,
@@ -35,12 +37,15 @@ export function makeProgramCtx({
 
   const OSC_TITLE = /\x1b\]0;([^\x07]*)\x07/g;
 
+  const write = (chunk: string) => {
+    const stripped = chunk.replace(OSC_TITLE, (_, title) => { setTabTitle(title); return ''; });
+    writeOutput(stripped);
+  };
+
   return {
     argv,
-    print: (text) => {
-      const stripped = text.replace(OSC_TITLE, (_, title) => { setTabTitle(title); return ''; });
-      appendLog(stripped, 'output');
-    },
+    write,
+    print: (text) => write(text + '\n'),
     printError: (text) => appendLog(text, 'error'),
     prompt: (label?) => {
       if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));

@@ -1,0 +1,83 @@
+import { describe, it, expect } from 'vitest';
+import { applyOutput, renderLine, emptyLineState } from './output';
+
+const render = (chunks: string[]): { lines: string[]; open: string | null } => {
+  let state = emptyLineState();
+  const all: string[] = [];
+  for (const chunk of chunks) {
+    const r = applyOutput(state, chunk);
+    all.push(...r.closed.map(renderLine));
+    state = r.open;
+  }
+  const openText = state.cells.length > 0 || state.col > 0 ? renderLine(state) : null;
+  return { lines: all, open: openText };
+};
+
+describe('applyOutput', () => {
+  it('\\r overwrites single char: "a\\rb" -> "b"', () => {
+    const { lines, open } = render(['a\rb']);
+    expect(lines).toEqual([]);
+    expect(open).toBe('b');
+  });
+
+  it('\\r overwrites in-place: "abc\\rx" -> "xbc"', () => {
+    const { open } = render(['abc\rx']);
+    expect(open).toBe('xbc');
+  });
+
+  it('\\r + \\x1b[2K erases line, then writes: "abc\\r\\x1b[2Kx" -> "x"', () => {
+    const { open } = render(['abc\r\x1b[2Kx']);
+    expect(open).toBe('x');
+  });
+
+  it('"abc\\x1b[K" after \\r erases to end -> ""', () => {
+    const { open } = render(['abc\r\x1b[K']);
+    expect(open).toBeNull();
+  });
+
+  it('"abc\\x1b[K" at line end is a no-op', () => {
+    const { open } = render(['abc\x1b[K']);
+    expect(open).toBe('abc');
+  });
+
+  it('colored bar redrawn with \\r keeps its colors', () => {
+    const { open } = render([
+      '\x1b[32m####\x1b[0m',
+      '\r\x1b[2K\x1b[33m######\x1b[0m',
+    ]);
+    expect(open).toContain('\x1b[33m');
+    const printable = open!.replace(/\x1b\[[^m]*m/g, '');
+    expect(printable).toBe('######');
+  });
+
+  it('chunks split mid-line produce one line: "ab" + "c\\n" -> ["abc"]', () => {
+    const { lines, open } = render(['ab', 'c\n']);
+    expect(lines).toEqual(['abc']);
+    expect(open).toBeNull();
+  });
+
+  it('splits on \\n into multiple closed lines', () => {
+    const { lines, open } = render(['one\ntwo\nthree']);
+    expect(lines).toEqual(['one', 'two']);
+    expect(open).toBe('three');
+  });
+
+  it('\\x1b[1K erases from start to col', () => {
+    const { open } = render(['abcdef\r\x1b[1K']);
+    // col 0 after \r; \x1b[1K erases from start to col (inclusive) — char at 0
+    expect(open).toBe(' bcdef');
+  });
+
+  it('skips unknown CSI sequences silently', () => {
+    const { open } = render(['\x1b[?25habc\x1b[?25l']);
+    expect(open).toBe('abc');
+  });
+
+  it('inherits SGR style across \\n', () => {
+    const { lines } = render(['\x1b[32ma\nb']);
+    expect(lines[0]).toContain('\x1b[32m');
+    // next line inherits style when writing
+    const r = applyOutput(emptyLineState('\x1b[32m'), 'b');
+    expect(renderLine(r.open)).toContain('\x1b[32m');
+  });
+});

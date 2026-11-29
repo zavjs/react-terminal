@@ -18,6 +18,7 @@ const makeOpts = (overrides: Partial<Parameters<typeof makeProgramCtx>[0]> = {})
       argv: [],
       signal: ac.signal,
       appendLog: vi.fn(),
+      writeOutput: vi.fn(),
       promptResolverRef,
       inputQueueRef,
       treeRef,
