@@ -10,9 +10,9 @@ export function isDir(node: TreeNode): node is DirNode {
   return node.type === 'dir';
 }
 
-export type Bus = {
-  send(event: string, payload?: unknown): void;
-  on(event: string, handler: (payload?: unknown) => void): () => void;
+export type Bus<Events extends Record<string, unknown> = Record<string, unknown>> = {
+  send<K extends keyof Events & string>(event: K, payload?: Events[K]): void;
+  on<K extends keyof Events & string>(event: K, handler: (payload?: Events[K]) => void): () => void;
 };
 
 export type ProgramCtx = {

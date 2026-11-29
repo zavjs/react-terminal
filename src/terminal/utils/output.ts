@@ -67,7 +67,21 @@ export function applyOutput(prev: LineState, chunk: string): {
       const seqLen = match[0].length;
 
       if (final === 'm') {
-        state.style = state.style + match[0];
+        const paramStr = params === '' ? '0' : params;
+        const parts = paramStr.split(';');
+        const resetIdx = parts.lastIndexOf('0');
+        const hasEmpty = parts.some(p => p === '');
+        if (parts.length === 1 && (parts[0] === '0' || parts[0] === '')) {
+          state.style = '';
+        } else if (resetIdx >= 0 || hasEmpty) {
+          // Reset mid-sequence: drop all accumulated style, apply only params
+          // after the reset position.
+          const boundary = resetIdx >= 0 ? resetIdx : parts.lastIndexOf('');
+          const after = parts.slice(boundary + 1);
+          state.style = after.length ? `\x1b[${after.join(';')}m` : '';
+        } else {
+          state.style = state.style + match[0];
+        }
       } else if (final === 'K') {
         const p = params === '' ? '0' : params;
         if (p === '0') {

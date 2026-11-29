@@ -192,7 +192,7 @@ const TerminalPane = (props: TerminalPaneProps) => {
             </div>
           );
         })}
-        {openLine && (
+        {openLine && openLine.cells.length > 0 && (
           <div className={styles.outputLine}>
             {ansiToSpans(renderLine(openLine))}
           </div>

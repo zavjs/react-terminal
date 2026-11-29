@@ -80,12 +80,15 @@ export const useTerminal = ({
   onTitleChangeRef.current = onTitleChange;
 
   // Finalize the current open line into a log entry. No-op if none open.
+  // An open line with no visible cells is dropped rather than committed as
+  // an empty log row.
   const closeOpenLine = useCallback(() => {
     const open = openLineRef.current;
     if (!open) return;
-    const text = renderLine(open);
     openLineRef.current = null;
     setOpenLine(null);
+    if (open.cells.length === 0) return;
+    const text = renderLine(open);
     setLog(prev => [...prev, { id: nanoid(), type: 'output', text }]);
   }, []);
 
@@ -105,6 +108,11 @@ export const useTerminal = ({
   // Byte-stream write path. Processes CR/LF/erase-line semantics through
   // applyOutput, finalizing closed lines into log entries and keeping the
   // trailing open line in a separate slot for in-place updates.
+  //
+  // The open line is kept after every write (even when it has no visible
+  // cells) so its accumulated SGR style carries into the next write — the
+  // same way style inherits across `\n`. Visibility is handled at render
+  // time; nothing renders when there are no cells.
   const writeOutput = useCallback((chunk: string) => {
     if (!chunk) return;
     const stateIn = openLineRef.current ?? emptyLineState();
@@ -119,10 +127,8 @@ export const useTerminal = ({
       setLog(prev => [...prev, ...entries]);
     }
 
-    const hasOpenVisible = open.cells.length > 0 || open.col > 0;
-    const next = hasOpenVisible ? open : null;
-    openLineRef.current = next;
-    setOpenLine(next);
+    openLineRef.current = open;
+    setOpenLine(open);
     onOutputRef.current?.();
   }, []);
 

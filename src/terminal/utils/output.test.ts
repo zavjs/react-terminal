@@ -73,6 +73,29 @@ describe('applyOutput', () => {
     expect(open).toBe('abc');
   });
 
+  it('\\x1b[m and \\x1b[0m reset style, preventing unbounded accumulation', () => {
+    // 200 frames of colored bar redraws with \r + reset + color should keep
+    // the accumulated style bounded and the rendered output proportional to
+    // the visible text.
+    let state = emptyLineState();
+    for (let i = 0; i < 200; i++) {
+      const r = applyOutput(state, '\r\x1b[2K\x1b[32m####\x1b[0m');
+      state = r.open;
+    }
+    expect(state.style.length).toBeLessThan(40);
+    const rendered = renderLine(state);
+    const printable = rendered.replace(/\x1b\[[^m]*m/g, '');
+    expect(printable).toBe('####');
+    expect(rendered.length).toBeLessThan(40);
+  });
+
+  it('bare \\x1b[m resets style to empty', () => {
+    const r1 = applyOutput(emptyLineState(), '\x1b[32mA\x1b[mB');
+    const cells = r1.open.cells;
+    expect(cells[0].style).toContain('\x1b[32m');
+    expect(cells[1].style).toBe('');
+  });
+
   it('inherits SGR style across \\n', () => {
     const { lines } = render(['\x1b[32ma\nb']);
     expect(lines[0]).toContain('\x1b[32m');
