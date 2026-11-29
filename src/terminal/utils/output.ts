@@ -69,15 +69,26 @@ export function applyOutput(prev: LineState, chunk: string): {
       if (final === 'm') {
         const paramStr = params === '' ? '0' : params;
         const parts = paramStr.split(';');
-        const resetIdx = parts.lastIndexOf('0');
-        const hasEmpty = parts.some(p => p === '');
-        if (parts.length === 1 && (parts[0] === '0' || parts[0] === '')) {
-          state.style = '';
-        } else if (resetIdx >= 0 || hasEmpty) {
-          // Reset mid-sequence: drop all accumulated style, apply only params
-          // after the reset position.
-          const boundary = resetIdx >= 0 ? resetIdx : parts.lastIndexOf('');
-          const after = parts.slice(boundary + 1);
+
+        // Walk params in order so 38/48 extended-color values (which can be
+        // 0) aren't misread as resets. 38;5;N and 48;5;N consume 2 extra
+        // slots; 38;2;R;G;B and 48;2;R;G;B consume 4. Only a 0 or empty at a
+        // genuine parameter position is a reset — we remember the last one.
+        let resetPos = -1;
+        let i = 0;
+        while (i < parts.length) {
+          const p = parts[i];
+          if (p === '0' || p === '') { resetPos = i; i++; continue; }
+          if (p === '38' || p === '48') {
+            const sub = parts[i + 1];
+            if (sub === '5') { i += 3; continue; }
+            if (sub === '2') { i += 5; continue; }
+          }
+          i++;
+        }
+
+        if (resetPos >= 0) {
+          const after = parts.slice(resetPos + 1);
           state.style = after.length ? `\x1b[${after.join(';')}m` : '';
         } else {
           state.style = state.style + match[0];

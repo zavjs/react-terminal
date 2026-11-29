@@ -96,6 +96,24 @@ describe('applyOutput', () => {
     expect(cells[1].style).toBe('');
   });
 
+  it('\\x1b[38;2;R;G;B truecolor with a 0 channel is not a reset', () => {
+    const r = applyOutput(emptyLineState(), '\x1b[38;2;255;0;0mred');
+    expect(r.open.style).toContain('\x1b[38;2;255;0;0m');
+    expect(r.open.cells[0].style).toContain('\x1b[38;2;255;0;0m');
+  });
+
+  it('\\x1b[38;5;0m 256-color index 0 keeps prior attributes', () => {
+    const r = applyOutput(emptyLineState(), '\x1b[1m\x1b[38;5;0mx');
+    expect(r.open.cells[0].style).toContain('\x1b[1m');
+    expect(r.open.cells[0].style).toContain('\x1b[38;5;0m');
+  });
+
+  it('\\x1b[1;0;32m drops the 1 and keeps only the post-reset params', () => {
+    const r = applyOutput(emptyLineState(), '\x1b[1;0;32mG');
+    expect(r.open.cells[0].style).not.toContain('\x1b[1');
+    expect(r.open.cells[0].style).toBe('\x1b[32m');
+  });
+
   it('inherits SGR style across \\n', () => {
     const { lines } = render(['\x1b[32ma\nb']);
     expect(lines[0]).toContain('\x1b[32m');
