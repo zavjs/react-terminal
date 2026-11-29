@@ -1,5 +1,6 @@
 import type { ProgramCtx, Bus, Tree } from '../types';
 import { abortableSleep } from './abortable';
+import { scopeBus } from './bus';
 
 type ServiceCtxOptions = {
   signal: AbortSignal;
@@ -8,20 +9,7 @@ type ServiceCtxOptions = {
 };
 
 export function makeServiceCtx({ signal, bus, treeRef }: ServiceCtxOptions): ProgramCtx {
-  const busUnsubs: Array<() => void> = [];
-  signal.addEventListener('abort', () => {
-    busUnsubs.forEach(u => u());
-    busUnsubs.length = 0;
-  }, { once: true });
-
-  const managedBus: Bus = {
-    send: (event, payload) => bus.send(event, payload),
-    on: (event, handler) => {
-      const unsub = bus.on(event, handler);
-      busUnsubs.push(unsub);
-      return unsub;
-    },
-  };
+  const managedBus = scopeBus(bus, signal);
 
   return {
     argv: [],

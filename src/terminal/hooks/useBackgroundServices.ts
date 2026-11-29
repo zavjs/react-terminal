@@ -1,20 +1,26 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import type { Program, Bus, Tree } from '../types';
 import { makeServiceCtx } from '../utils/makeServiceCtx';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 /**
  * Starts each service program exactly once per Terminal mount.
  *
+ * Services start **before** any tab program. This hook uses a layout
+ * effect so it runs before child panes' passive effects (which launch
+ * tab programs). A service that subscribes at the start of its `run()`
+ * will therefore catch events sent synchronously at the start of a tab
+ * program's `run()`.
+ *
  * Services are headless: their ProgramCtx has no stdin (prompt() always
  * rejects) and no-op print/printError, so they communicate only through
- * the shared bus. They are suited for story-state machines, timers, and
- * anything that reacts to bus events without rendering output directly.
+ * the shared bus.
  *
  * Start-once guarantee under StrictMode: each service claims a stable
  * `service:N` key in the shared registry on first mount. The StrictMode
- * second-mount finds the key and skips. The Terminal unmount cleanup
- * aborts every entry in the registry, including service keys, so services
- * are always torn down when Terminal unmounts.
+ * second-mount finds the key and skips. Terminal's deferred teardown
+ * aborts every entry in the registry when the component really unmounts.
  */
 export function useBackgroundServices(
   services: Program[] | undefined,
@@ -22,7 +28,7 @@ export function useBackgroundServices(
   treeRef: { current: Tree },
   registry: React.MutableRefObject<Map<string, AbortController>>,
 ) {
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     if (!services?.length) return;
     services.forEach((svc, i) => {
       const key = `service:${i}`;

@@ -90,6 +90,14 @@ export type TabConfig = {
   program?: Program;
 };
 
+export type ShellCommandEvent = {
+  raw: string;
+  command: string;
+  argv: string[];
+  cwd: string;
+  ok: boolean;
+};
+
 export type TerminalProps = {
   commands?: Command[];
   username?: string;
@@ -97,7 +105,17 @@ export type TerminalProps = {
   initialTree?: Tree;
   tree?: Tree;
   onTreeChange?: (tree: Tree) => void;
+  /**
+   * Tab configuration. Read **once at mount**: changes after mount have
+   * no effect. Pass `true` for a single default shell tab, or an array
+   * of {@link TabConfig} to seed named tabs (each may bind a program).
+   */
   tabs?: boolean | TabConfig[];
+  /**
+   * Headless background programs. Read **once at mount**: changes after
+   * mount have no effect. Services share the bus but have no stdin and
+   * no-op stdout — they exist to react to bus events.
+   */
   services?: Program[];
   onCommand?: (command: string, result: CommandResult) => void;
   profiles?: TerminalProfile[];

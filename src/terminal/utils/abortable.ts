@@ -15,9 +15,10 @@ export function abortablePrompt(
 ): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     if (signal.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
-    resolverRef.current = resolve;
+    const resolver = resolve;
+    resolverRef.current = resolver;
     signal.addEventListener('abort', () => {
-      resolverRef.current = null;
+      if (resolverRef.current === resolver) resolverRef.current = null;
       reject(new DOMException('Aborted', 'AbortError'));
     }, { once: true });
   });

@@ -1,11 +1,12 @@
 import { useRef, useEffect, useCallback, useState, useMemo } from 'react';
 import { nanoid } from 'nanoid';
-import type { TerminalProps, Tree, Bus, Program } from './types';
+import type { TerminalProps, Tree, Program } from './types';
 import { useTerminal } from './hooks/useTerminal';
 import { useBackgroundServices } from './hooks/useBackgroundServices';
 import { SettingsModal } from './components/SettingsModal';
 import { SettingsDrawer } from './components/SettingsDrawer';
 import { ansiToSpans } from './utils/ansi';
+import { createBus } from './utils/bus';
 import styles from './Terminal.module.css';
 
 const GearIcon = () => (
@@ -221,7 +222,7 @@ const Terminal = (props: TerminalProps) => {
   const sharedTreeRef = useRef(sharedTree);
   sharedTreeRef.current = sharedTree;
   const [tabList, setTabList] = useState<Tab[]>(() => {
-    if (Array.isArray(tabs)) {
+    if (Array.isArray(tabs) && tabs.length > 0) {
       return tabs.map(cfg => ({ id: nanoid(), label: cfg.label, program: cfg.program }));
     }
     return [{ id: nanoid(), label: 'Terminal 1' }];
@@ -229,34 +230,40 @@ const Terminal = (props: TerminalProps) => {
   const [activeId, setActiveId] = useState<string>(() => tabList[0].id);
   const tabCounter = useRef(2);
   const registry = useRef(new Map<string, AbortController>());
+  const teardownTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  // Defer teardown by a microtask-ish tick so StrictMode's simulated unmount
+  // does not abort live programs. A real unmount's cleanup fires and the
+  // timer runs; a StrictMode remount's setup fires first and cancels it.
   useEffect(() => {
+    if (teardownTimer.current !== undefined) {
+      clearTimeout(teardownTimer.current);
+      teardownTimer.current = undefined;
+    }
     const reg = registry.current;
-    return () => { reg.forEach(ac => ac.abort()); reg.clear(); };
-  }, []);
-
-  const sharedBus = useMemo<Bus>(() => {
-    const handlers = new Map<string, Set<(payload?: unknown) => void>>();
-    return {
-      send(event, payload) {
-        handlers.get(event)?.forEach(h => h(payload));
-      },
-      on(event, handler) {
-        if (!handlers.has(event)) handlers.set(event, new Set());
-        handlers.get(event)!.add(handler);
-        return () => handlers.get(event)?.delete(handler);
-      },
+    return () => {
+      teardownTimer.current = setTimeout(() => {
+        reg.forEach(ac => ac.abort());
+        reg.clear();
+        teardownTimer.current = undefined;
+      }, 0);
     };
   }, []);
 
+  const sharedBus = useMemo(() => createBus(), []);
   const activeBus = props.bus ?? sharedBus;
 
   useBackgroundServices(services, activeBus, sharedTreeRef, registry);
 
+  const activateTab = useCallback((id: string) => {
+    setActiveId(id);
+    setTabList(prev => prev.map(t => t.id === id ? { ...t, unread: false } : t));
+  }, []);
+
   const addTab = () => {
     const id = nanoid();
     setTabList(prev => [...prev, { id, label: `Terminal ${tabCounter.current++}` }]);
-    setActiveId(id);
+    activateTab(id);
   };
 
   const closeTab = (id: string) => {
@@ -264,7 +271,7 @@ const Terminal = (props: TerminalProps) => {
     const idx = tabList.findIndex(t => t.id === id);
     const next = tabList.filter(t => t.id !== id);
     setTabList(next);
-    if (activeId === id) setActiveId(next[Math.min(idx, next.length - 1)].id);
+    if (activeId === id) activateTab(next[Math.min(idx, next.length - 1)].id);
     registry.current.get(id)?.abort();
     registry.current.delete(id);
   };
@@ -285,7 +292,7 @@ const Terminal = (props: TerminalProps) => {
 
   const hasSettings = profiles && profile && onProfileChange;
 
-  const hasTabs = tabs !== false && tabs !== undefined && (tabs === true || Array.isArray(tabs));
+  const hasTabs = tabs === true || (Array.isArray(tabs) && tabs.length > 0);
 
   return (
     <div className={styles.wrapper} style={cssVars} onKeyDown={handleWrapperKeyDown}>
@@ -301,10 +308,7 @@ const Terminal = (props: TerminalProps) => {
               <div
                 key={tab.id}
                 className={`${styles.tab} ${tab.id === activeId ? styles.activeTab : ''}`}
-                onClick={() => {
-                  setActiveId(tab.id);
-                  setTabList(prev => prev.map(t => t.id === tab.id ? { ...t, unread: false } : t));
-                }}
+                onClick={() => activateTab(tab.id)}
               >
                 <span className={styles.tabLabel}>
                   {tab.unread && <span className={styles.unreadDot}>•</span>}
@@ -401,4 +405,5 @@ const Terminal = (props: TerminalProps) => {
 };
 
 export default Terminal;
-export type { TerminalProps, TabConfig, Command, CommandResult, Tree, TerminalProfile, CursorStyle, Program, ProgramCtx, Bus } from './types';
+export { createBus } from './utils/bus';
+export type { TerminalProps, TabConfig, Command, CommandResult, Tree, TerminalProfile, CursorStyle, Program, ProgramCtx, Bus, ShellCommandEvent } from './types';

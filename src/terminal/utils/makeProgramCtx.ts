@@ -1,5 +1,6 @@
 import type { ProgramCtx, Tree, Bus } from '../types';
 import { abortablePrompt, abortableSleep } from './abortable';
+import { scopeBus } from './bus';
 
 type ProgramCtxOptions = {
   argv: string[];
@@ -30,21 +31,7 @@ export function makeProgramCtx({
   setInterruptHandler,
   setTabTitle,
 }: ProgramCtxOptions): ProgramCtx {
-  // Track subscriptions so they can be removed automatically when the program exits.
-  const busUnsubs: Array<() => void> = [];
-  signal.addEventListener('abort', () => {
-    busUnsubs.forEach(u => u());
-    busUnsubs.length = 0;
-  }, { once: true });
-
-  const managedBus: Bus = {
-    send: (event, payload) => bus.send(event, payload),
-    on: (event, handler) => {
-      const unsub = bus.on(event, handler);
-      busUnsubs.push(unsub);
-      return unsub;
-    },
-  };
+  const managedBus = scopeBus(bus, signal);
 
   const OSC_TITLE = /\x1b\]0;([^\x07]*)\x07/g;
 

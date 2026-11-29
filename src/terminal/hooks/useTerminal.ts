@@ -73,6 +73,9 @@ export const useTerminal = ({
   const onOutputRef = useRef(onOutput);
   onOutputRef.current = onOutput;
 
+  const onTitleChangeRef = useRef(onTitleChange);
+  onTitleChangeRef.current = onTitleChange;
+
   const appendLog = useCallback((text: string | string[], type: 'output' | 'error' = 'output') => {
     const entries = (Array.isArray(text) ? text : [text]).map(t => ({
       id: nanoid(),
@@ -107,16 +110,21 @@ export const useTerminal = ({
       setEchoEnabled: (on) => { echoEnabledRef.current = on; },
       setProgramCompleter: (fn) => { programCompleterRef.current = fn; },
       setInterruptHandler: (handler) => { interruptHandlerRef.current = handler; },
-      setTabTitle: (title) => onTitleChange?.(title),
+      setTabTitle: (title) => onTitleChangeRef.current?.(title),
     });
 
     program.run(ctx)
       .catch((err: unknown) => {
+        // Stale run: a newer program already owns this pane. Swallow silently.
+        if (abortControllerRef.current !== ac) return;
         if (err instanceof DOMException && err.name === 'AbortError') return;
         const msg = err instanceof Error ? err.message : String(err);
         appendLog(`${program.name}: ${msg}`, 'error');
       })
       .finally(() => {
+        // Stale run: a newer program already owns this pane. Do not reset
+        // state or lock input — that belongs to the live run.
+        if (abortControllerRef.current !== ac) return;
         abortControllerRef.current = null;
         promptResolverRef.current = null;
         inputQueueRef.current = [];
@@ -151,7 +159,9 @@ export const useTerminal = ({
     onCommand?.(command, result);
 
     const argv = parse(raw).argv;
-    bus.send('shell:command', { raw, command, argv, cwd, ok: !result.error });
+    const cwdStr = '/' + cwd.join('/');
+    const ok = !result.error && !redirectError;
+    bus.send('shell:command', { raw, command, argv, cwd: cwdStr, ok });
 
     if (result.program) {
       launchProgram(result.program, argv);
