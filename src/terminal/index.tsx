@@ -25,17 +25,18 @@ type TerminalPaneProps = TerminalProps & {
   registry?: React.MutableRefObject<Map<string, AbortController>>;
   onTitleChange?: (title: string) => void;
   onOutput?: () => void;
+  onExit?: () => void;
 };
 
 const TerminalPane = (props: TerminalPaneProps) => {
-  const { autoStart, tabId, registry, onTitleChange, onOutput, ...terminalProps } = props;
+  const { autoStart, tabId, registry, onTitleChange, onOutput, onExit, ...terminalProps } = props;
   const {
     log, openLine, lastLogin, prompt, programPrompt, inputLocked,
     submitInput, submitProgramInput, abortProgram,
     launchProgram, navigateHistory, navigateProgramHistory, programCompleterRef,
     clearLog, complete,
     isProgramRunning,
-  } = useTerminal({ ...terminalProps, onTitleChange, onOutput });
+  } = useTerminal({ ...terminalProps, onTitleChange, onOutput, onExit });
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLDivElement>(null);
@@ -391,6 +392,7 @@ const Terminal = (props: TerminalProps) => {
                     setTabList(prev => prev.map(t => t.id === tab.id ? { ...t, unread: true } : t));
                   }
                 }}
+                onExit={() => closeTab(tab.id)}
               />
             </div>
           ))}

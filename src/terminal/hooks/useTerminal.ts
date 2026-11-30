@@ -16,6 +16,7 @@ const NOP_BUS: Bus = {
 type UseTerminalOptions = TerminalProps & {
   onTitleChange?: (title: string) => void;
   onOutput?: () => void;
+  onExit?: () => void;
 };
 
 export const useTerminal = ({
@@ -29,6 +30,7 @@ export const useTerminal = ({
   bus: externalBus,
   onTitleChange,
   onOutput,
+  onExit,
 }: UseTerminalOptions) => {
   const bus = useMemo(() => externalBus ?? NOP_BUS, [externalBus]);
 
@@ -78,6 +80,9 @@ export const useTerminal = ({
 
   const onTitleChangeRef = useRef(onTitleChange);
   onTitleChangeRef.current = onTitleChange;
+
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
 
   // Finalize the current open line into a log entry. No-op if none open.
   // An open line with no visible cells is dropped rather than committed as
@@ -158,6 +163,7 @@ export const useTerminal = ({
       setProgramCompleter: (fn) => { programCompleterRef.current = fn; },
       setInterruptHandler: (handler) => { interruptHandlerRef.current = handler; },
       setTabTitle: (title) => onTitleChangeRef.current?.(title),
+      requestExit: () => onExitRef.current?.(),
     });
 
     program.run(ctx)

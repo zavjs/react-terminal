@@ -26,5 +26,6 @@ export function makeServiceCtx({ signal, bus, treeRef }: ServiceCtxOptions): Pro
     setCompleter: () => {},
     onInterrupt: () => {},
     setTitle: () => {},
+    exit: () => {},
   };
 }

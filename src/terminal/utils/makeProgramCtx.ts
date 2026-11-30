@@ -16,6 +16,7 @@ type ProgramCtxOptions = {
   setProgramCompleter: (fn: ((input: string) => string[]) | null) => void;
   setInterruptHandler: (handler: (() => void) | null) => void;
   setTabTitle: (title: string) => void;
+  requestExit: () => void;
 };
 
 export function makeProgramCtx({
@@ -32,6 +33,7 @@ export function makeProgramCtx({
   setProgramCompleter,
   setInterruptHandler,
   setTabTitle,
+  requestExit,
 }: ProgramCtxOptions): ProgramCtx {
   const managedBus = scopeBus(bus, signal);
 
@@ -64,5 +66,6 @@ export function makeProgramCtx({
     setCompleter: (fn) => setProgramCompleter(fn),
     onInterrupt: (handler) => setInterruptHandler(handler),
     setTitle: (title) => setTabTitle(title),
+    exit: () => requestExit(),
   };
 }

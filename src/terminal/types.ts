@@ -33,6 +33,8 @@ export type ProgramCtx = {
   setCompleter(fn: ((input: string) => string[]) | null): void;
   onInterrupt(handler: () => void): void;
   setTitle(title: string): void;
+  /** Request the owning tab be closed. No-op for background services. */
+  exit(): void;
 };
 
 export type Program = {
