@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Dispatch, DragEvent as ReactDragEvent, RefObject } from 'react';
 import type { Split } from './types';
 import { computeDropZone, type DropZone } from './dropZone';
-import { resolveDropAction } from './dropAction';
+import { resolveDropAction, type DropTarget } from './dropAction';
 import type { LayoutAction } from '../hooks/layoutReducer';
 
 const DRAG_MIME = 'application/x-term-tab';
@@ -28,7 +28,8 @@ export type DndContentProps = {
   onDrop: (event: ReactDragEvent<HTMLDivElement>) => void;
 };
 
-export type OverlayState = { dropZone: 'left' | 'center' | 'right'; isNoop: boolean };
+export type ActiveZone = 'left' | 'right' | 'top' | 'bottom' | 'center';
+export type OverlayState = { dropZone: ActiveZone; isNoop: boolean };
 
 export type UseTabDndReturn = {
   tabProps: (tabId: string) => DndTabProps;
@@ -36,10 +37,16 @@ export type UseTabDndReturn = {
   overlayState: OverlayState | null;
 };
 
-const zoneToTarget = (zone: 'left' | 'center' | 'right') =>
-  zone === 'left'  ? 'content:left' as const
-  : zone === 'right' ? 'content:right' as const
-  : 'content:center' as const;
+const ZONE_TARGET = new Map<ActiveZone, DropTarget>([
+  ['left',   'content:left'],
+  ['right',  'content:right'],
+  ['top',    'content:top'],
+  ['bottom', 'content:bottom'],
+  ['center', 'content:center'],
+]);
+
+const zoneToTarget = (zone: ActiveZone): DropTarget =>
+  ZONE_TARGET.get(zone) ?? 'content:center';
 
 const noopTabProps: DndTabProps = {
   draggable: false,
@@ -98,7 +105,7 @@ export const useTabDnd = ({
       event.dataTransfer.dropEffect = 'move';
       if (!contentRef.current) return;
       const rect = contentRef.current.getBoundingClientRect();
-      setDropZone(computeDropZone(event.clientX, rect));
+      setDropZone(computeDropZone(event.clientX, event.clientY, rect));
     },
     // Nested children fire dragleave as the cursor crosses them; clear
     // the overlay only when the cursor exits the content element itself.
@@ -111,7 +118,7 @@ export const useTabDnd = ({
       if (!draggedId) return;
       event.preventDefault();
       const zoneNow = contentRef.current
-        ? computeDropZone(event.clientX, contentRef.current.getBoundingClientRect())
+        ? computeDropZone(event.clientX, event.clientY, contentRef.current.getBoundingClientRect())
         : null;
       if (!zoneNow) {
         clearDragState();
