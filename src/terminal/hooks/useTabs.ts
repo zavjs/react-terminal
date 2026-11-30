@@ -123,7 +123,7 @@ export const useTabs = ({ tabs, initialLayout, registry }: UseTabsArgs) => {
 
   return {
     tabList, setTabList,
-    activeId,
+    activeId, setActiveId,
     split, setSplit,
     visibleIds, visibleIdsRef, slotOf,
     activateTab, addTab, closeTab,

@@ -10,9 +10,9 @@ import { createBus } from './utils/bus';
 import { buildCssVars } from './cssVars';
 import { GearIcon } from './icons/GearIcon';
 import { TerminalPane } from './TerminalPane';
-import { SPLIT_RATIO_MIN, SPLIT_RATIO_MAX } from './split/constants';
-import { gridStyleFor, paneAreaFor, splitterAreaFor } from './split/layout';
 import { useSplitter } from './split/useSplitter';
+import { useTabDnd } from './split/useTabDnd';
+import { TabPaneGrid } from './split/TabPaneGrid';
 import styles from './Terminal.module.css';
 
 const Terminal = (props: TerminalProps) => {
@@ -37,7 +37,7 @@ const Terminal = (props: TerminalProps) => {
 
   const {
     tabList, setTabList,
-    activeId,
+    activeId, setActiveId,
     split, setSplit,
     visibleIdsRef, slotOf,
     activateTab, addTab, closeTab,
@@ -74,6 +74,14 @@ const Terminal = (props: TerminalProps) => {
   }, []);
 
   const splitterHandlers = useSplitter({ split, setSplit, contentRef: tabContentRef });
+  const dnd = useTabDnd({
+    activeId,
+    split,
+    setActiveId,
+    setSplit,
+    setTabList,
+    contentRef: tabContentRef,
+  });
 
   const tabStyle = resolveTabStyle(profile?.tabs);
   const cssVars = buildCssVars(profile, tabStyle);
@@ -95,6 +103,7 @@ const Terminal = (props: TerminalProps) => {
               <div
                 key={tab.id}
                 className={`${styles.tab} ${tab.id === activeId ? styles.activeTab : ''}`}
+                {...dnd.tabProps(tab.id)}
                 onClick={() => activateTab(tab.id)}
               >
                 <span className={styles.tabLabel}>
@@ -140,65 +149,36 @@ const Terminal = (props: TerminalProps) => {
       )}
 
       {hasTabs ? (
-        <div
-          ref={tabContentRef}
-          className={styles.tabContent}
-          style={gridStyleFor(split)}
-        >
-          {/* Panes render as a single flat list of keyed siblings in every
-              layout. Re-parenting a `TerminalPane` on layout change would
-              unmount `useTerminal` and discard its log and open input queue
-              — see split spec §5.1. */}
-          {tabList.map(tab => {
-            const slot = slotOf(tab.id);
-            const isVisible = slot !== null;
-            const isFocused = isVisible && tab.id === activeId;
-            return (
-              <div
-                key={tab.id}
-                className={`${styles.paneWrap} ${split && isFocused ? styles.paneFocused : ''}`}
-                style={isVisible ? paneAreaFor(slot!, split) : { display: 'none' }}
-                onFocusCapture={() => activateTab(tab.id)}
-                onPointerDown={() => activateTab(tab.id)}
-              >
-                <TerminalPane
-                  {...props}
-                  tree={sharedTree}
-                  onTreeChange={setSharedTree}
-                  bus={activeBus}
-                  autoStart={tab.program}
-                  tabId={tab.id}
-                  registry={registry}
-                  onTitleChange={(title) => setTabList(prev => prev.map(t => t.id === tab.id ? { ...t, label: title } : t))}
-                  onOutput={() => {
-                    if (!visibleIdsRef.current.includes(tab.id)) {
-                      setTabList(prev => prev.map(t => t.id === tab.id ? { ...t, unread: true } : t));
-                    }
-                  }}
-                  onExit={() => closeTab(tab.id)}
-                  autoFocus={tab.id === activeId}
-                />
-              </div>
-            );
-          })}
-          {split && (
-            <div
-              className={styles.splitter}
-              role="separator"
-              aria-orientation={split.direction === 'row' ? 'vertical' : 'horizontal'}
-              aria-valuemin={Math.round(SPLIT_RATIO_MIN * 100)}
-              aria-valuemax={Math.round(SPLIT_RATIO_MAX * 100)}
-              aria-valuenow={Math.round(split.ratio * 100)}
-              tabIndex={0}
-              style={{
-                ...splitterAreaFor(split),
-                cursor: split.direction === 'row' ? 'col-resize' : 'row-resize',
+        <TabPaneGrid
+          tabList={tabList}
+          activeId={activeId}
+          split={split}
+          slotOf={slotOf}
+          activateTab={activateTab}
+          contentRef={tabContentRef}
+          splitterHandlers={splitterHandlers}
+          dndContentProps={dnd.contentProps}
+          dndOverlayState={dnd.overlayState}
+          renderPane={(tab, isFocused) => (
+            <TerminalPane
+              {...props}
+              tree={sharedTree}
+              onTreeChange={setSharedTree}
+              bus={activeBus}
+              autoStart={tab.program}
+              tabId={tab.id}
+              registry={registry}
+              onTitleChange={(title) => setTabList(prev => prev.map(t => t.id === tab.id ? { ...t, label: title } : t))}
+              onOutput={() => {
+                if (!visibleIdsRef.current.includes(tab.id)) {
+                  setTabList(prev => prev.map(t => t.id === tab.id ? { ...t, unread: true } : t));
+                }
               }}
-              onPointerDown={splitterHandlers.onPointerDown}
-              onKeyDown={splitterHandlers.onKeyDown}
+              onExit={() => closeTab(tab.id)}
+              autoFocus={isFocused}
             />
           )}
-        </div>
+        />
       ) : (
         <TerminalPane {...props} bus={activeBus} />
       )}
