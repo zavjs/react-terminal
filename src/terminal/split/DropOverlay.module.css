@@ -1,27 +1,45 @@
 /* pointer-events:none — drag keeps firing on the underlying content. */
 .dropOverlay {
   position: absolute;
-  top: 0;
-  bottom: 0;
   pointer-events: none;
   z-index: 10;
   box-sizing: border-box;
   background: rgba(74, 170, 255, 0.18);
   border: 2px dashed #4af;
-  transition: left 80ms, right 80ms, width 80ms;
+  transition: left 80ms, right 80ms, top 80ms, bottom 80ms;
 }
 
 .dropZone-left {
+  top: 0;
+  bottom: 0;
   left: 0;
   width: 50%;
 }
 
 .dropZone-right {
+  top: 0;
+  bottom: 0;
   left: 50%;
   right: 0;
 }
 
+.dropZone-top {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 50%;
+}
+
+.dropZone-bottom {
+  top: 50%;
+  bottom: 0;
+  left: 0;
+  right: 0;
+}
+
 .dropZone-center {
+  top: 0;
+  bottom: 0;
   left: 0;
   right: 0;
   background: rgba(74, 170, 255, 0.14);
