@@ -1,6 +1,7 @@
 import { useRef, useEffect, useCallback, useState, useMemo } from 'react';
 import { nanoid } from 'nanoid';
 import type { TerminalProps, Tree, Program } from './types';
+import { resolveTabStyle } from './tabStyle';
 import { useTerminal } from './hooks/useTerminal';
 import { useBackgroundServices } from './hooks/useBackgroundServices';
 import { SettingsModal } from './components/SettingsModal';
@@ -178,7 +179,7 @@ const TerminalPane = (props: TerminalPaneProps) => {
           if (entry.type === 'echo') {
             return (
               <div key={entry.id} className={styles.inputLine}>
-                <span className={styles.prompt}>{entry.prompt}</span>
+                <span className={styles.prompt}>{ansiToSpans(entry.prompt)}</span>
                 <span className={styles.echoCommand}>{entry.command}</span>
               </div>
             );
@@ -198,7 +199,7 @@ const TerminalPane = (props: TerminalPaneProps) => {
           </div>
         )}
         <div className={styles.inputLine}>
-          <span className={styles.prompt}>{programPrompt !== null ? programPrompt : prompt}</span>
+          <span className={styles.prompt}>{ansiToSpans(programPrompt !== null ? programPrompt : prompt)}</span>
           <div
             ref={inputRef}
             className={styles.input}
@@ -289,12 +290,22 @@ const Terminal = (props: TerminalProps) => {
     }
   }, []);
 
-  const cssVars = profile ? {
+  const tabStyle = resolveTabStyle(profile?.tabs);
+
+  const profileTextVars: React.CSSProperties = profile ? {
     '--term-bg': profile.text.background,
     '--term-fg': profile.text.foreground,
     '--term-font-family': profile.text.font.family,
     '--term-font-size': `${profile.text.font.size}px`,
-  } as React.CSSProperties : {};
+  } : {};
+
+  const tabVars: React.CSSProperties = {
+    '--term-tab-height': `${tabStyle.height}px`,
+    '--term-tab-font-size': `${tabStyle.fontSize}px`,
+    '--term-tab-padding-x': `${tabStyle.paddingX}px`,
+  };
+
+  const cssVars: React.CSSProperties = { ...profileTextVars, ...tabVars };
 
   const hasSettings = profiles && profile && onProfileChange;
 

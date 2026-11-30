@@ -1,4 +1,10 @@
 import type { TerminalProfile } from '../types';
+import {
+  TAB_FONT_SIZE_MIN,
+  TAB_FONT_SIZE_MAX,
+  TAB_FONT_SIZE_DEFAULT,
+} from '../tabStyle';
+import { parseClampedInt } from '../utils/clamp';
 import { defaultProfile } from '../defaultProfile';
 import styles from './Settings.module.css';
 
@@ -12,7 +18,8 @@ const FONT_FAMILIES = [
 
 
 const isDefault = (profile: TerminalProfile) =>
-  JSON.stringify(profile.text) === JSON.stringify(defaultProfile.text);
+  JSON.stringify({ text: profile.text, tabs: profile.tabs }) ===
+  JSON.stringify({ text: defaultProfile.text, tabs: defaultProfile.tabs });
 
 type Props = {
   profiles: TerminalProfile[];
@@ -27,6 +34,11 @@ export const SettingsContent = ({ profiles, profile, onChange, onClose }: Props)
 
   const setTextField = <K extends keyof typeof text>(key: K, value: typeof text[K]) =>
     onChange({ ...profile, text: { ...text, [key]: value } });
+
+  const tabsConfig = profile.tabs ?? {};
+  const tabFontSize = tabsConfig.fontSize ?? TAB_FONT_SIZE_DEFAULT;
+  const setTabFontSize = (value: number) =>
+    onChange({ ...profile, tabs: { ...tabsConfig, fontSize: value } });
 
   return (
     <div className={styles.panel}>
@@ -111,6 +123,24 @@ export const SettingsContent = ({ profiles, profile, onChange, onClose }: Props)
                   className={styles.colorInput}
                   value={text.foreground}
                   onChange={e => setTextField('foreground', e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className={styles.section}>
+              <span className={styles.sectionLabel}>Tabs</span>
+              <div className={styles.row}>
+                <span className={styles.rowLabel}>Font size</span>
+                <input
+                  type="number"
+                  className={styles.numberInput}
+                  min={TAB_FONT_SIZE_MIN}
+                  max={TAB_FONT_SIZE_MAX}
+                  value={tabFontSize}
+                  onChange={e => {
+                    const nextFontSize = parseClampedInt(e.target.value, TAB_FONT_SIZE_MIN, TAB_FONT_SIZE_MAX, TAB_FONT_SIZE_DEFAULT);
+                    setTabFontSize(nextFontSize);
+                  }}
                 />
               </div>
             </div>

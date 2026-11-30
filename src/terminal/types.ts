@@ -82,9 +82,15 @@ export type TerminalTextSettings = {
   cursorStyle: CursorStyle;
 };
 
+export type TerminalTabsSettings = {
+  fontSize?: number;
+  paddingX?: number;
+};
+
 export type TerminalProfile = {
   name: string;
   text: TerminalTextSettings;
+  tabs?: TerminalTabsSettings;
   // future: window: TerminalWindowSettings;
   // future: keyboard: TerminalKeyboardSettings;
 };
