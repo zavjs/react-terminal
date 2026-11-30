@@ -1,11 +1,11 @@
-import type { RefObject, PointerEvent as ReactPointerEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { Dispatch, RefObject, PointerEvent as ReactPointerEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Split } from './types';
-import { clampRatio } from './layout';
 import { SPLIT_RATIO_STEP } from './constants';
+import type { LayoutAction } from '../hooks/layoutReducer';
 
 type UseSplitterArgs = {
   split: Split;
-  setSplit: (updater: (prev: Split) => Split) => void;
+  dispatch: Dispatch<LayoutAction>;
   contentRef: RefObject<HTMLElement>;
 };
 
@@ -14,10 +14,9 @@ type UseSplitterReturn = {
   onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
 };
 
-// Pointer-drag + arrow-key handlers for the split divider. Uses pointer
-// capture + rAF-throttled setState so the ratio tracks the cursor without
-// flooding React with per-event re-renders.
-export const useSplitter = ({ split, setSplit, contentRef }: UseSplitterArgs): UseSplitterReturn => {
+// Pointer-drag + arrow-key handlers for the split divider. Dispatches
+// `setRatio` actions; the reducer owns clamping and no-op detection.
+export const useSplitter = ({ split, dispatch, contentRef }: UseSplitterArgs): UseSplitterReturn => {
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = split;
     if (!current) return;
@@ -33,8 +32,7 @@ export const useSplitter = ({ split, setSplit, contentRef }: UseSplitterArgs): U
       const raw = current.direction === 'row'
         ? (pendingClientX - rect.left) / Math.max(1, rect.width)
         : (pendingClientY - rect.top) / Math.max(1, rect.height);
-      const next = clampRatio(raw);
-      setSplit(prev => (prev ? { ...prev, ratio: next } : prev));
+      dispatch({ type: 'setRatio', ratio: raw });
     };
     const onMove = (ev: PointerEvent) => {
       pendingClientX = ev.clientX;
@@ -61,7 +59,7 @@ export const useSplitter = ({ split, setSplit, contentRef }: UseSplitterArgs): U
     const delta = deltaByKey[event.key];
     if (delta === undefined) return;
     event.preventDefault();
-    setSplit(prev => (prev ? { ...prev, ratio: clampRatio(prev.ratio + delta) } : prev));
+    dispatch({ type: 'setRatio', ratio: split.ratio + delta });
   };
 
   return { onPointerDown, onKeyDown };

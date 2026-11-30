@@ -13,6 +13,7 @@ import { TerminalPane } from './TerminalPane';
 import { useSplitter } from './split/useSplitter';
 import { useTabDnd } from './split/useTabDnd';
 import { TabPaneGrid } from './split/TabPaneGrid';
+import { useNarrowWrapper } from './split/useNarrowWrapper';
 import styles from './Terminal.module.css';
 
 const Terminal = (props: TerminalProps) => {
@@ -33,15 +34,21 @@ const Terminal = (props: TerminalProps) => {
 
   const registry = useRef(new Map<string, AbortController>());
   const teardownTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const tabContentRef = useRef<HTMLDivElement>(null);
 
   const {
-    tabList, setTabList,
-    activeId, setActiveId,
-    split, setSplit,
-    visibleIdsRef, slotOf,
+    tabList,
+    activeId,
+    split,
     activateTab, addTab, closeTab,
+    dispatch,
   } = useTabs({ tabs, initialLayout: props.initialLayout, registry });
+
+  // Narrow containers collapse the split to the focused pane but keep
+  // `split` state intact so widening restores the layout.
+  const isNarrow = useNarrowWrapper(wrapperRef);
+  const effectiveSplit = isNarrow ? null : split;
 
   // Defer teardown by a microtask-ish tick so StrictMode's simulated unmount
   // does not abort live programs. A real unmount's cleanup fires and the
@@ -73,14 +80,13 @@ const Terminal = (props: TerminalProps) => {
     }
   }, []);
 
-  const splitterHandlers = useSplitter({ split, setSplit, contentRef: tabContentRef });
+  const splitterHandlers = useSplitter({ split: effectiveSplit, dispatch, contentRef: tabContentRef });
   const dnd = useTabDnd({
     activeId,
-    split,
-    setActiveId,
-    setSplit,
-    setTabList,
+    split: effectiveSplit,
+    dispatch,
     contentRef: tabContentRef,
+    enabled: !isNarrow,
   });
 
   const tabStyle = resolveTabStyle(profile?.tabs);
@@ -90,7 +96,7 @@ const Terminal = (props: TerminalProps) => {
   const hasTabs = tabs === true || (Array.isArray(tabs) && tabs.length > 0);
 
   return (
-    <div className={styles.wrapper} style={cssVars} onKeyDown={handleWrapperKeyDown}>
+    <div ref={wrapperRef} className={styles.wrapper} style={cssVars} onKeyDown={handleWrapperKeyDown}>
       {hasTabs ? (
         <div className={styles.tabBar}>
           <div className={styles.dots}>
@@ -152,8 +158,7 @@ const Terminal = (props: TerminalProps) => {
         <TabPaneGrid
           tabList={tabList}
           activeId={activeId}
-          split={split}
-          slotOf={slotOf}
+          split={effectiveSplit}
           activateTab={activateTab}
           contentRef={tabContentRef}
           splitterHandlers={splitterHandlers}
@@ -168,12 +173,8 @@ const Terminal = (props: TerminalProps) => {
               autoStart={tab.program}
               tabId={tab.id}
               registry={registry}
-              onTitleChange={(title) => setTabList(prev => prev.map(t => t.id === tab.id ? { ...t, label: title } : t))}
-              onOutput={() => {
-                if (!visibleIdsRef.current.includes(tab.id)) {
-                  setTabList(prev => prev.map(t => t.id === tab.id ? { ...t, unread: true } : t));
-                }
-              }}
+              onTitleChange={(title) => dispatch({ type: 'rename', id: tab.id, label: title })}
+              onOutput={() => dispatch({ type: 'markUnread', id: tab.id })}
               onExit={() => closeTab(tab.id)}
               autoFocus={isFocused}
             />

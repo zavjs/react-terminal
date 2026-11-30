@@ -1,22 +1,23 @@
 import { useState } from 'react';
-import type { DragEvent as ReactDragEvent, RefObject } from 'react';
-import type { Tab, Split } from './types';
+import type { Dispatch, DragEvent as ReactDragEvent, RefObject } from 'react';
+import type { Split } from './types';
 import { computeDropZone, type DropZone } from './dropZone';
-import { resolveDropAction, type DropAction } from './dropAction';
+import { resolveDropAction } from './dropAction';
+import type { LayoutAction } from '../hooks/layoutReducer';
 
 const DRAG_MIME = 'application/x-term-tab';
 
 type UseTabDndArgs = {
   activeId: string;
   split: Split;
-  setActiveId: (id: string) => void;
-  setSplit: (next: Split) => void;
-  setTabList: (updater: (prev: Tab[]) => Tab[]) => void;
+  dispatch: Dispatch<LayoutAction>;
   contentRef: RefObject<HTMLElement>;
+  /** When false, drag handlers become no-ops (narrow container). */
+  enabled: boolean;
 };
 
 export type DndTabProps = {
-  draggable: true;
+  draggable: boolean;
   onDragStart: (event: ReactDragEvent<HTMLDivElement>) => void;
   onDragEnd: () => void;
 };
@@ -40,37 +41,43 @@ const zoneToTarget = (zone: 'left' | 'center' | 'right') =>
   : zone === 'right' ? 'content:right' as const
   : 'content:center' as const;
 
-// Tab drag-and-drop: encapsulates the drag state, the event handlers for
-// the draggable tabs and the drop target (the content grid), and the
-// overlay-preview state. All drag-guard checks read `dataTransfer` rather
-// than React state, so a slow React re-render never stalls the drop.
+const noopTabProps: DndTabProps = {
+  draggable: false,
+  onDragStart: () => {},
+  onDragEnd: () => {},
+};
+
+const noopContentProps: DndContentProps = {
+  onDragOver: () => {},
+  onDragLeave: () => {},
+  onDrop: () => {},
+};
+
+// Tab drag-and-drop: state + handlers + overlay-preview. Drops dispatch
+// `applyDropAction` so the reducer owns the state transition. Drag
+// guards read `dataTransfer` (not React state) to avoid the dragover-
+// vs-re-render race.
 export const useTabDnd = ({
   activeId,
   split,
-  setActiveId,
-  setSplit,
-  setTabList,
+  dispatch,
   contentRef,
+  enabled,
 }: UseTabDndArgs): UseTabDndReturn => {
   const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
   const [dropZone, setDropZone] = useState<DropZone>(null);
 
+  if (!enabled) {
+    return {
+      tabProps: () => noopTabProps,
+      contentProps: noopContentProps,
+      overlayState: null,
+    };
+  }
+
   const clearDragState = () => {
     setDraggedTabId(null);
     setDropZone(null);
-  };
-
-  const applyDropAction = (action: DropAction) => {
-    if (action.kind === 'noop') return;
-    const nextActive = action.activeId;
-    const nextOther = action.split?.other ?? null;
-    setActiveId(nextActive);
-    setSplit(action.split);
-    setTabList(prev => prev.map(t =>
-      (t.id === nextActive || (nextOther !== null && t.id === nextOther))
-        ? { ...t, unread: false }
-        : t,
-    ));
   };
 
   const hasOurDragType = (event: ReactDragEvent<HTMLDivElement>): boolean =>
@@ -96,8 +103,6 @@ export const useTabDnd = ({
       setDropZone(computeDropZone(event.clientX, rect));
     },
     onDragLeave: (event) => {
-      // Nested children firing dragleave shouldn't clear the overlay —
-      // only exits from the content element itself do.
       if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
       setDropZone(null);
     },
@@ -105,7 +110,6 @@ export const useTabDnd = ({
       const draggedId = event.dataTransfer.getData(DRAG_MIME);
       if (!draggedId) return;
       event.preventDefault();
-      // Recompute from the live pointer; `dropZone` state can lag a frame.
       const zoneNow = contentRef.current
         ? computeDropZone(event.clientX, contentRef.current.getBoundingClientRect())
         : null;
@@ -113,12 +117,13 @@ export const useTabDnd = ({
         clearDragState();
         return;
       }
-      applyDropAction(resolveDropAction({
+      const dropAction = resolveDropAction({
         draggedId,
         target: zoneToTarget(zoneNow),
         activeId,
         split,
-      }));
+      });
+      dispatch({ type: 'applyDropAction', action: dropAction });
       clearDragState();
     },
   };
