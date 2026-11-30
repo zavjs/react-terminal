@@ -30,6 +30,24 @@
   - [ ] Print all matches when >1 (like real bash)
   - [ ] Tilde expansion (`~/`) in path completion
 
+### Programs, tabs, services
+
+- [x] Programs API — foreground loop, `ProgramCtx`, abort via `signal`
+- [x] Program-controlled prompt, echo and completer (`setPrompt`, `setEcho`, `setCompleter`)
+- [x] Per-program input history and key isolation
+- [x] `onInterrupt` trap and first-program exit policy
+- [x] Headless background services + `shell:command` bus events
+- [x] Tab title control and unread indicator (`setTitle`)
+- [x] `ProgramCtx.exit()` to close the owning tab
+- [x] Split view — two tabs visible side-by-side (drag-and-drop + `initialLayout`)
+- [ ] `run()` / scripting API so an outer page can type into the terminal
+
+### Shell semantics
+
+- [ ] Pipes (`cat notes.txt | grep todo`)
+- [ ] `&&` and `||` operators
+- [ ] Command substitution (`$(…)`)
+
 ### grep — extended flags (nice to have)
 
 - [ ] `grep -l` — print only filenames of matching files, not lines

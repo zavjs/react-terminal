@@ -4,7 +4,7 @@
 [![npm](https://img.shields.io/npm/v/@zavjs/react-terminal)](https://www.npmjs.com/package/@zavjs/react-terminal)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
-A browser terminal you can drop into any React app. It has a virtual filesystem, a real lexer (quotes, redirects), 14 Unix-style commands, themes, and an API for adding your own commands.
+A browser terminal you can drop into any React app. It has a virtual filesystem, a real lexer (quotes, redirects), 15 Unix-style commands, ANSI color output, themes, draggable tabs with split view, long-running programs with their own stdin, and an API for adding your own commands.
 
 **[Live demo](https://zavjs.github.io/react-terminal/)**
 
@@ -51,9 +51,51 @@ Return `{ tree }` to change files, `{ cwd }` to move, `{ output }` or `{ error }
 
 ## Built-in commands
 
-`ls` `cd` `pwd` `mkdir` `touch` `cat` `echo` `rm -rf` `mv` `cp` `grep -inrv` `history` `clear` `help`
+`ls` `cd` `pwd` `mkdir` `touch` `cat` `echo` `rm -rf` `mv` `cp` `grep -inrv` `history` `ping` `clear` `help`
 
-Plus `>` and `>>` redirects, brace expansion (`touch {a,b,c}.txt`), command history (up/down), Ctrl+C and Ctrl+L.
+Plus `>` and `>>` redirects, brace expansion (`touch {a,b,c}.txt`), Tab completion for commands and paths, command history (up/down), Ctrl+C to interrupt or clear input, Ctrl+L to clear the screen, Ctrl+, (Cmd+, on macOS) to open settings.
+
+## Long-running programs
+
+Any command can return `{ program }` to take over the shell. A program owns stdin, prints with its own `write`/`print`, can read a line via `await ctx.prompt()`, listens for Ctrl+C through `ctx.signal`, and is free to run until it resolves. The same contract powers background `services` and lets a command like `ping` loop until interrupted.
+
+```tsx
+const ping: Command = {
+  name: 'ping',
+  description: 'ping: send ICMP echo requests  —  `ping <host>`',
+  execute: (argv) => ({
+    program: {
+      name: 'ping',
+      async run(ctx) {
+        const host = argv[0] ?? 'localhost';
+        let seq = 0;
+        while (!ctx.signal.aborted) {
+          await ctx.sleep(1000);
+          ctx.print(`64 bytes from ${host}: icmp_seq=${seq++} ttl=64 time=1 ms`);
+        }
+      },
+    },
+  }),
+};
+```
+
+`ProgramCtx` also exposes `setPrompt`, `setEcho`, `setCompleter`, `setTitle`, `onInterrupt`, `exit`, and a shared `bus` for cross-program events.
+
+## Tabs and split view
+
+Pass `tabs` to render a tab bar. Each tab owns its own program, input history, prompt, title, and unread indicator. Tabs share the filesystem and bus.
+
+```tsx
+<Terminal
+  tabs={[
+    { label: 'shell', key: 'shell' },
+    { label: 'logs', key: 'logs', program: logsTail },
+  ]}
+  initialLayout={{ direction: 'row', panes: ['shell', 'logs'], ratio: 0.5 }}
+/>
+```
+
+Drag a tab onto the left or right half of the pane to open a split; drop it in the center band to collapse back to a single pane. `initialLayout` seeds a split at mount — entries are `TabConfig.key` values or indices into `tabs[]`.
 
 ## How it works
 
@@ -74,8 +116,13 @@ The reasoning behind each design change is in [CHANGELOG.md](CHANGELOG.md).
 | --- | --- | --- |
 | `commands` | `Command[]` | built-ins only |
 | `initialTree` | `Tree` | empty |
+| `tree`, `onTreeChange` | controlled `Tree` + change handler | uncontrolled |
 | `username`, `machineName` | `string` | `user`, `computer` |
 | `onCommand` | `(command, result) => void` | none |
+| `tabs` | `true \| TabConfig[]` — read once at mount | single shell tab |
+| `initialLayout` | `InitialLayout` — split-view seed, read once at mount | single pane |
+| `services` | `Program[]` — headless, bus-only — read once at mount | none |
+| `bus` | shared event bus (`Bus<Events>`) | internal bus |
 | `profiles`, `profile`, `onProfileChange` | themes | built-in profile |
 | `settingsDisplay` | `'modal' \| 'drawer'` | `'modal'` |
 
@@ -90,7 +137,7 @@ npm run typecheck
 
 ## Roadmap
 
-Pipes (`cat notes.txt | grep todo`), ANSI colors, and a `run()` API so a page can type commands into the terminal. See [backlog.md](backlog.md).
+Pipes (`cat notes.txt | grep todo`), context-aware Tab completion (flags, `cd`-only-dirs), more `grep` flags, and a `run()` API so an outer page can type into the terminal. See [backlog.md](backlog.md).
 
 ## License
 
