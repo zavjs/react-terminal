@@ -1,47 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { getContentsList, getFilePath, getFileName, getNodeAtPath } from './path';
+import { getNodeAtPath, resolvePath } from './path';
 import { Tree } from '../types';
 
 const dir = (contents: Tree = {}): Tree[string] => ({ type: 'dir', contents });
 const file = (): Tree[string] => ({ type: 'file', content: '' });
-
-describe('getContentsList', () => {
-  it('splits a plain path', () => {
-    expect(getContentsList('src/utils')).toEqual(['src', 'utils']);
-  });
-
-  it('strips leading ./', () => {
-    expect(getContentsList('./src/utils')).toEqual(['src', 'utils']);
-  });
-
-  it('strips leading /', () => {
-    expect(getContentsList('/src/utils')).toEqual(['src', 'utils']);
-  });
-
-  it('handles single segment', () => {
-    expect(getContentsList('src')).toEqual(['src']);
-  });
-});
-
-describe('getFilePath', () => {
-  it('returns directory segments without filename', () => {
-    expect(getFilePath('src/utils/index.ts')).toEqual(['src', 'utils']);
-  });
-
-  it('returns empty array for root-level file', () => {
-    expect(getFilePath('index.ts')).toEqual([]);
-  });
-});
-
-describe('getFileName', () => {
-  it('returns filename from path', () => {
-    expect(getFileName('src/index.ts')).toBe('index.ts');
-  });
-
-  it('returns root-level filename', () => {
-    expect(getFileName('index.ts')).toBe('index.ts');
-  });
-});
 
 describe('getNodeAtPath', () => {
   const tree: Tree = { src: dir({ utils: dir() }) };
@@ -61,5 +23,59 @@ describe('getNodeAtPath', () => {
   it('returns null when segment is a file not a dir', () => {
     const t: Tree = { 'index.ts': file() };
     expect(getNodeAtPath(t, ['index.ts'])).toBeNull();
+  });
+});
+
+describe('resolvePath', () => {
+  it('returns cwd for empty input', () => {
+    expect(resolvePath(['a', 'b'], '')).toEqual(['a', 'b']);
+  });
+
+  it('resolves plain relative segment against cwd', () => {
+    expect(resolvePath(['a'], 'b')).toEqual(['a', 'b']);
+  });
+
+  it('resolves nested relative path', () => {
+    expect(resolvePath(['a'], 'b/c')).toEqual(['a', 'b', 'c']);
+  });
+
+  it('treats leading / as absolute', () => {
+    expect(resolvePath(['a', 'b'], '/x/y')).toEqual(['x', 'y']);
+  });
+
+  it('treats ~ as root', () => {
+    expect(resolvePath(['a', 'b'], '~')).toEqual([]);
+  });
+
+  it('treats ~/x as absolute from root', () => {
+    expect(resolvePath(['a', 'b'], '~/x/y')).toEqual(['x', 'y']);
+  });
+
+  it('pops a segment on ..', () => {
+    expect(resolvePath(['a', 'b'], '..')).toEqual(['a']);
+  });
+
+  it('chains .. traversal', () => {
+    expect(resolvePath(['a', 'b', 'c'], '../../x')).toEqual(['a', 'x']);
+  });
+
+  it('skips . segments', () => {
+    expect(resolvePath(['a'], './b')).toEqual(['a', 'b']);
+  });
+
+  it('handles mixed . and .. in a single input', () => {
+    expect(resolvePath(['a', 'b'], './c/../d')).toEqual(['a', 'b', 'd']);
+  });
+
+  it('cannot escape above root with ..', () => {
+    expect(resolvePath([], '..')).toEqual([]);
+  });
+
+  it('cannot escape above root through chained ..', () => {
+    expect(resolvePath(['a'], '../../..')).toEqual([]);
+  });
+
+  it('filters empty segments from double slashes', () => {
+    expect(resolvePath(['a'], 'b//c')).toEqual(['a', 'b', 'c']);
   });
 });

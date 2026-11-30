@@ -59,4 +59,25 @@ describe('rm', () => {
     const { result } = runCommand('rm', {}, [], cmds);
     expect(result.error).toMatch(/missing operand/);
   });
+
+  it('removes via ../ from sibling cwd', () => {
+    const tree: Tree = {
+      intel: dir(),
+      'resume.md': file('x'),
+    };
+    const { newTree } = runCommand('rm ../resume.md', tree, ['intel'], cmds);
+    expect(newTree).toEqual({ intel: dir() });
+  });
+
+  it('removes via ~ absolute path', () => {
+    const tree: Tree = { 'resume.md': file('x') };
+    const { newTree } = runCommand('rm ~/resume.md', tree, ['deep', 'dir'], cmds);
+    expect(newTree).toEqual({});
+  });
+
+  it('removes via absolute path', () => {
+    const tree: Tree = { src: dir({ 'a.ts': file() }) };
+    const { newTree } = runCommand('rm /src/a.ts', tree, ['other'], cmds);
+    expect(newTree).toEqual({ src: dir() });
+  });
 });

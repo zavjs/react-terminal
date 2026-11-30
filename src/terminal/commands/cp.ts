@@ -1,7 +1,7 @@
 import { Command, DirNode, TreeNode, isDir } from '../types';
 import type { Tree } from '../types';
 import { parseArgs } from '../utils/parseArgs';
-import { getContentsList } from '../utils/path';
+import { resolvePath } from '../utils/path';
 
 const getNode = (tree: Tree, path: string[]): TreeNode | undefined => {
   if (!path.length) return undefined;
@@ -33,8 +33,8 @@ const cp: Command = {
     if (args.length < 2) return { error: 'cp: missing destination operand' };
 
     const [srcArg, destArg] = args;
-    const srcPath = [...cwd, ...getContentsList(srcArg)];
-    let destPath = [...cwd, ...getContentsList(destArg)];
+    const srcPath = resolvePath(cwd, srcArg);
+    let destPath = resolvePath(cwd, destArg);
 
     const srcNode = getNode(tree, srcPath);
     if (!srcNode) return { error: `cp: ${srcArg}: No such file or directory` };

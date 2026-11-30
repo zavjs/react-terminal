@@ -1,6 +1,6 @@
 import { Command, DirNode, isDir } from '../types';
 import { parseArgs } from '../utils/parseArgs';
-import { getContentsList } from '../utils/path';
+import { resolvePath } from '../utils/path';
 import { removeNode } from '../utils/removeNode';
 import type { Tree } from '../types';
 
@@ -27,7 +27,7 @@ const rm: Command = {
     let current = tree;
     let changed = false;
     for (const arg of args) {
-      const fullPath = [...cwd, ...getContentsList(arg)];
+      const fullPath = resolvePath(cwd, arg);
       const node = getNode(current, fullPath);
 
       if (!node) {

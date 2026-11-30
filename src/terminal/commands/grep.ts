@@ -1,7 +1,7 @@
 import { Command, DirNode, FileNode, isDir } from '../types';
 import type { Tree, TreeNode } from '../types';
 import { parseArgs } from '../utils/parseArgs';
-import { getContentsList } from '../utils/path';
+import { resolvePath } from '../utils/path';
 
 type Match = { file: string; line: string; lineNum: number };
 
@@ -61,7 +61,7 @@ const grep: Command = {
     const allMatches: Match[] = [];
 
     for (const target of targets) {
-      const node = getNode(tree, [...cwd, ...getContentsList(target)]);
+      const node = getNode(tree, resolvePath(cwd, target));
       if (!node) return { error: `grep: ${target}: No such file or directory` };
 
       if (isDir(node)) {

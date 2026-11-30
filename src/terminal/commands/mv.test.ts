@@ -53,4 +53,19 @@ describe('mv', () => {
     const { newTree } = runCommand('mv src/a.ts b.ts', tree, [], cmds);
     expect(newTree).toEqual({ src: dir(), 'b.ts': file() });
   });
+
+  it('moves via ../ source and ~ destination', () => {
+    const tree: Tree = {
+      intel: dir(),
+      'resume.md': file('hello'),
+    };
+    const { newTree } = runCommand('mv ../resume.md ~/copy.md', tree, ['intel'], cmds);
+    expect(newTree).toEqual({ intel: dir(), 'copy.md': file('hello') });
+  });
+
+  it('moves via absolute paths', () => {
+    const tree: Tree = { src: dir({ 'a.ts': file('x') }) };
+    const { newTree } = runCommand('mv /src/a.ts /src/b.ts', tree, ['other'], cmds);
+    expect(newTree).toEqual({ src: dir({ 'b.ts': file('x') }) });
+  });
 });

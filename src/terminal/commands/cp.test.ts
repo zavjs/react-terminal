@@ -54,4 +54,19 @@ describe('cp', () => {
     const { result } = runCommand('cp a.ts', {}, [], cmds);
     expect(result.error).toMatch(/missing destination operand/);
   });
+
+  it('copies via ../ source and ~ destination', () => {
+    const tree: Tree = {
+      intel: dir(),
+      'resume.md': file('hello'),
+    };
+    const { newTree } = runCommand('cp ../resume.md ~/copy.md', tree, ['intel'], cmds);
+    expect((newTree?.['copy.md'] as any).content).toBe('hello');
+  });
+
+  it('copies via absolute paths', () => {
+    const tree: Tree = { src: dir({ 'a.ts': file('x') }) };
+    const { newTree } = runCommand('cp /src/a.ts /src/b.ts', tree, ['other'], cmds);
+    expect((newTree?.src as any).contents['b.ts'].content).toBe('x');
+  });
 });

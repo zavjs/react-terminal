@@ -53,4 +53,24 @@ describe('applyRedirects', () => {
     const result = applyRedirects({}, [], [{ op: '>', target: 'out.txt' }], ['a', 'b']);
     expect(result).toEqual({ 'out.txt': file('a\nb') });
   });
+
+  it('writes via ../ target from sibling cwd', () => {
+    const tree: Tree = { intel: dir(), archive: dir() };
+    const result = applyRedirects(tree, ['intel'], [{ op: '>', target: '../archive/out.txt' }], 'hello');
+    expect(result).toEqual({
+      intel: dir(),
+      archive: dir({ 'out.txt': file('hello') }),
+    });
+  });
+
+  it('writes via ~/ target regardless of cwd', () => {
+    const result = applyRedirects({}, ['deep', 'dir'], [{ op: '>', target: '~/out.txt' }], 'hello');
+    expect(result).toEqual({ 'out.txt': file('hello') });
+  });
+
+  it('writes via absolute target', () => {
+    const tree: Tree = { src: dir() };
+    const result = applyRedirects(tree, ['other'], [{ op: '>', target: '/src/out.txt' }], 'hello');
+    expect(result).toEqual({ src: dir({ 'out.txt': file('hello') }) });
+  });
 });

@@ -64,4 +64,25 @@ describe('cat', () => {
     const result = cat.execute(['missing/index.ts'], ctx());
     expect(result.error).toBe('cat: missing/index.ts: No such file or directory');
   });
+
+  it('reads file via ../ from a sibling directory', () => {
+    const tree: Tree = {
+      intel: dir(),
+      'resume.md': file('operative resume'),
+    };
+    const result = cat.execute(['../resume.md'], ctx(tree, ['intel']));
+    expect(result.output).toBe('operative resume');
+  });
+
+  it('reads file via ~/ regardless of cwd', () => {
+    const tree: Tree = { 'resume.md': file('operative resume') };
+    const result = cat.execute(['~/resume.md'], ctx(tree, ['intel', 'folder']));
+    expect(result.output).toBe('operative resume');
+  });
+
+  it('reads file via absolute path', () => {
+    const tree: Tree = { src: dir({ 'index.ts': file('const x = 1') }) };
+    const result = cat.execute(['/src/index.ts'], ctx(tree, ['other']));
+    expect(result.output).toBe('const x = 1');
+  });
 });

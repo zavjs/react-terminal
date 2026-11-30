@@ -38,4 +38,21 @@ describe('mkdir', () => {
     const result = mkdir.execute(['src/utils'], ctx());
     expect(result.error).toMatch(/no such file or directory/);
   });
+
+  it('creates a directory via ../', () => {
+    const tree: Tree = { intel: { type: 'dir', contents: {} } };
+    const result = mkdir.execute(['../archive'], ctx(tree, ['intel']));
+    expect(result.tree).toMatchObject({ archive: { type: 'dir' } });
+  });
+
+  it('creates a directory via ~/', () => {
+    const result = mkdir.execute(['~/archive'], ctx({}, ['deep']));
+    expect(result.tree).toMatchObject({ archive: { type: 'dir' } });
+  });
+
+  it('creates a directory via absolute path', () => {
+    const tree: Tree = { src: { type: 'dir', contents: {} } };
+    const result = mkdir.execute(['/src/utils'], ctx(tree, ['other']));
+    expect((result.tree?.src as any).contents.utils).toMatchObject({ type: 'dir' });
+  });
 });

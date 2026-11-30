@@ -75,4 +75,25 @@ describe('grep', () => {
     const { result } = runCommand('grep foo[0-9]+ a.ts', tree, [], cmds);
     expect(strip(result.output)).toEqual(['foo123', 'foo789']);
   });
+
+  it('searches via ../ relative path', () => {
+    const tree: Tree = {
+      intel: dir(),
+      'resume.md': file('secret target: alpha'),
+    };
+    const { result } = runCommand('grep target ../resume.md', tree, ['intel'], cmds);
+    expect(strip(result.output)).toEqual(['secret target: alpha']);
+  });
+
+  it('searches via ~ absolute path', () => {
+    const tree: Tree = { 'resume.md': file('secret target: alpha') };
+    const { result } = runCommand('grep target ~/resume.md', tree, ['deep'], cmds);
+    expect(strip(result.output)).toEqual(['secret target: alpha']);
+  });
+
+  it('searches via / absolute path', () => {
+    const tree: Tree = { src: dir({ 'a.ts': file('hello') }) };
+    const { result } = runCommand('grep hello /src/a.ts', tree, ['other'], cmds);
+    expect(strip(result.output)).toEqual(['hello']);
+  });
 });

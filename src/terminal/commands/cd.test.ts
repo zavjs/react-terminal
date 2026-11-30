@@ -42,4 +42,27 @@ describe('cd', () => {
     const result = cd.execute(['index.ts'], ctx(tree));
     expect(result.error).toMatch(/No such file or directory/);
   });
+
+  it('navigates via absolute path', () => {
+    const tree: Tree = { src: { type: 'dir', contents: { utils: { type: 'dir', contents: {} } } } };
+    const result = cd.execute(['/src/utils'], ctx(tree, ['other']));
+    expect(result.cwd).toEqual(['src', 'utils']);
+  });
+
+  it('navigates via ~/sub from a deep cwd', () => {
+    const tree: Tree = { src: { type: 'dir', contents: {} } };
+    const result = cd.execute(['~/src'], ctx(tree, ['a', 'b']));
+    expect(result.cwd).toEqual(['src']);
+  });
+
+  it('chains .. traversal', () => {
+    const tree: Tree = { src: { type: 'dir', contents: { utils: { type: 'dir', contents: {} } } } };
+    const result = cd.execute(['../../src/utils'], ctx(tree, ['a', 'b']));
+    expect(result.cwd).toEqual(['src', 'utils']);
+  });
+
+  it('cannot escape above root', () => {
+    const result = cd.execute(['../..'], ctx({}, []));
+    expect(result.cwd).toEqual([]);
+  });
 });

@@ -46,4 +46,21 @@ describe('touch', () => {
     const result = touch.execute(['src/index.ts'], ctx());
     expect(result.error).toMatch(/no such file or directory/);
   });
+
+  it('creates a file via ../', () => {
+    const tree: Tree = { intel: { type: 'dir', contents: {} } };
+    const result = touch.execute(['../notes.md'], ctx(tree, ['intel']));
+    expect(result.tree).toMatchObject({ 'notes.md': { type: 'file', content: '' } });
+  });
+
+  it('creates a file via ~/', () => {
+    const result = touch.execute(['~/notes.md'], ctx({}, ['deep', 'dir']));
+    expect(result.tree).toMatchObject({ 'notes.md': { type: 'file', content: '' } });
+  });
+
+  it('creates a file via absolute path', () => {
+    const tree: Tree = { src: { type: 'dir', contents: {} } };
+    const result = touch.execute(['/src/index.ts'], ctx(tree, ['other']));
+    expect((result.tree?.src as any).contents['index.ts']).toMatchObject({ type: 'file', content: '' });
+  });
 });

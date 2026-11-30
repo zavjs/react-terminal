@@ -1,6 +1,6 @@
 import { Command } from '../types';
 import { parseArgs } from '../utils/parseArgs';
-import { getContentsList } from '../utils/path';
+import { resolvePath } from '../utils/path';
 import { makeTree } from '../utils/makeTree';
 
 const mkdir: Command = {
@@ -11,8 +11,8 @@ const mkdir: Command = {
     if (!args.length) return { error: 'mkdir: missing operand' };
     let current = tree;
     for (const arg of args) {
-      const parts = getContentsList(arg);
-      const result = makeTree(current, [...cwd, ...parts]);
+      const absolute = resolvePath(cwd, arg);
+      const result = makeTree(current, absolute);
       if (typeof result === 'string') return { error: result };
       current = result;
     }
