@@ -100,6 +100,17 @@ export type TerminalProfile = {
 export type TabConfig = {
   label: string;
   program?: Program;
+  /** Optional stable id usable by {@link InitialLayout} to reference this tab. */
+  key?: string;
+};
+
+/** Mount-time split layout. Resolved once against the seeded tabs; later
+ * state (closing a tab, dragging) overrides it. */
+export type InitialLayout = {
+  direction: 'row' | 'column';
+  ratio?: number;
+  /** Each entry is either a {@link TabConfig.key} or an index into `tabs[]`. */
+  panes: [string | number, string | number];
 };
 
 export type ShellCommandEvent = {
@@ -129,6 +140,11 @@ export type TerminalProps = {
    * no-op stdout — they exist to react to bus events.
    */
   services?: Program[];
+  /**
+   * Initial split layout. Read **once at mount** and ignored when `tabs`
+   * is `false` or a single tab, or when a pane reference fails to resolve.
+   */
+  initialLayout?: InitialLayout;
   onCommand?: (command: string, result: CommandResult) => void;
   profiles?: TerminalProfile[];
   profile?: TerminalProfile;
