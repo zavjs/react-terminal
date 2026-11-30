@@ -17,8 +17,7 @@ export type Bus<Events extends Record<string, unknown> = Record<string, unknown>
 
 export type ProgramCtx = {
   argv: string[];
-  /** Write a raw chunk to stdout with no implied newline. Honors `\n`,
-   * `\r`, `\x1b[K`, `\x1b[2K`, and SGR (`\x1b[...m`) like a real terminal. */
+  /** Write a raw chunk to stdout — honors `\n`, `\r`, erase-line, and SGR. */
   write(chunk: string): void;
   /** Convenience: `write(text + '\n')`. */
   print(text: string): void;
@@ -104,12 +103,11 @@ export type TabConfig = {
   key?: string;
 };
 
-/** Mount-time split layout. Resolved once against the seeded tabs; later
- * state (closing a tab, dragging) overrides it. */
+/** Mount-time split layout; resolved once against the seeded tabs. */
 export type InitialLayout = {
   direction: 'row' | 'column';
   ratio?: number;
-  /** Each entry is either a {@link TabConfig.key} or an index into `tabs[]`. */
+  /** Each entry is a {@link TabConfig.key} or an index into `tabs[]`. */
   panes: [string | number, string | number];
 };
 
@@ -128,22 +126,11 @@ export type TerminalProps = {
   initialTree?: Tree;
   tree?: Tree;
   onTreeChange?: (tree: Tree) => void;
-  /**
-   * Tab configuration. Read **once at mount**: changes after mount have
-   * no effect. Pass `true` for a single default shell tab, or an array
-   * of {@link TabConfig} to seed named tabs (each may bind a program).
-   */
+  /** Tab configuration. Read once at mount. */
   tabs?: boolean | TabConfig[];
-  /**
-   * Headless background programs. Read **once at mount**: changes after
-   * mount have no effect. Services share the bus but have no stdin and
-   * no-op stdout — they exist to react to bus events.
-   */
+  /** Headless background programs. Read once at mount. */
   services?: Program[];
-  /**
-   * Initial split layout. Read **once at mount** and ignored when `tabs`
-   * is `false` or a single tab, or when a pane reference fails to resolve.
-   */
+  /** Initial split layout. Read once at mount. */
   initialLayout?: InitialLayout;
   onCommand?: (command: string, result: CommandResult) => void;
   profiles?: TerminalProfile[];

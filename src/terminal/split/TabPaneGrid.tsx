@@ -26,20 +26,16 @@ type Props = {
   renderPane: (tab: Tab, isFocused: boolean) => ReactNode;
 };
 
-const slotOfFn = (activeId: string, split: Split) => {
-  const before = split && split.side === 'before' ? split.other : activeId;
-  const after = split ? (split.side === 'after' ? split.other : activeId) : null;
-  return (id: string): 'first' | 'second' | null => {
-    if (id === before) return 'first';
-    if (after !== null && id === after) return 'second';
-    return null;
-  };
+const slotOfFn = (activeId: string, split: Split) => (id: string): 'first' | 'second' | null => {
+  if (!split) return id === activeId ? 'first' : null;
+  if (split.first === id) return 'first';
+  if (split.second === id) return 'second';
+  return null;
 };
 
-// The pane grid: drop target + flat list of panes + optional splitter
-// + drop overlay. All panes render as keyed siblings of the same parent
-// so switching layouts never re-parents a pane (which would unmount
-// useTerminal and discard its log — see split spec §5.1).
+// Panes stay flat siblings of the grid container across every layout.
+// Moving a pane into a different parent would reset its DOM state —
+// scroll, focus, contentEditable selection — and remount useTerminal.
 export const TabPaneGrid = ({
   tabList,
   activeId,

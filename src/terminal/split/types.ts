@@ -7,14 +7,11 @@ export type Tab = {
   unread?: boolean;
 };
 
-// Layout: single pane, or a split showing two tabs side by side / stacked.
-// `activeId` (held in the parent) stays "the focused tab"; `split.other`
-// is the second visible tab. `side` says where `other` sits relative to
-// the active pane (before = left/above; after = right/below). `ratio` is
-// the first track's share of the grid.
+/** Split layout: the two visible tabs' ids in slot order. `activeId`
+ * (held by the reducer) is always one of these when `split` is set. */
 export type Split = {
-  other: string;
-  side: 'before' | 'after';
+  first: string;
+  second: string;
   direction: 'row' | 'column';
   ratio: number;
 } | null;

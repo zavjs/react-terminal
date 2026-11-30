@@ -47,7 +47,7 @@ describe('useTabs: seeding', () => {
     expect(result.result.current.tabList[0].label).toBe('Terminal 1');
   });
 
-  it('applies initialLayout and places active in slot[0]', () => {
+  it('applies initialLayout and places active in the first slot', () => {
     const { result } = setup({
       tabs: [{ label: 'A', key: 'alpha' }, { label: 'B', key: 'bravo' }],
       initialLayout: { direction: 'row', panes: ['alpha', 'bravo'] },
@@ -58,7 +58,7 @@ describe('useTabs: seeding', () => {
 });
 
 describe('useTabs: activateTab', () => {
-  it('no-op for already-active id still clears unread on visible panes', () => {
+  it('activating the already-active tab is a no-op', () => {
     const { result } = setup({
       tabs: [{ label: 'A', key: 'A' }, { label: 'B', key: 'B' }],
       initialLayout: { direction: 'row', panes: ['A', 'B'] },
@@ -70,24 +70,23 @@ describe('useTabs: activateTab', () => {
     expect(result.result.current.split).toEqual(splitBefore);
   });
 
-  it('swap path: clicking the other visible pane flips side, keeps slot positions', () => {
+  it('activating the other visible pane only moves focus; slot occupants stay put', () => {
     const { result } = setup({
       tabs: [{ label: 'A', key: 'A' }, { label: 'B', key: 'B' }],
       initialLayout: { direction: 'row', panes: ['A', 'B'] },
     });
     const idA = result.result.current.activeId;
-    const idB = result.result.current.split!.other;
+    const idB = result.result.current.split!.second;
     const visibleBefore = result.result.current.visibleIds;
+    const splitBefore = result.result.current.split;
     act(() => { result.result.current.activateTab(idB); });
     expect(result.result.current.activeId).toBe(idB);
-    expect(result.result.current.split!.other).toBe(idA);
-    expect(result.result.current.split!.side).toBe('before');
-    // Slot positions must survive: visibleIds must still be [first, second]
-    // in the same order as before.
+    expect(result.result.current.split).toEqual(splitBefore);
     expect(result.result.current.visibleIds).toEqual(visibleBefore);
+    expect(visibleBefore).toEqual([idA, idB]);
   });
 
-  it('hidden-tab path: activating a non-visible tab replaces focused side', () => {
+  it('activating a hidden tab replaces the slot that held the previous active tab', () => {
     const { result } = setup({
       tabs: [
         { label: 'A', key: 'A' },
@@ -100,8 +99,8 @@ describe('useTabs: activateTab', () => {
     const idC = result.result.current.tabList[2].id;
     act(() => { result.result.current.activateTab(idC); });
     expect(result.result.current.activeId).toBe(idC);
-    // Split persists; `other` still B; the previously-focused A is hidden.
     expect(result.result.current.split).not.toBeNull();
+    expect(result.result.current.split!.first).toBe(idC);
     expect(result.result.current.visibleIds).not.toContain(idA);
   });
 });
@@ -128,7 +127,7 @@ describe('useTabs: closeTab', () => {
     expect(result.result.current.tabList).toHaveLength(1);
   });
 
-  it('active without split falls through to next tab', () => {
+  it('closing a focused tab without a split picks the next remaining tab', () => {
     const { result } = setup({
       tabs: [{ label: 'A' }, { label: 'B' }, { label: 'C' }],
     });
@@ -139,37 +138,25 @@ describe('useTabs: closeTab', () => {
     expect(result.result.current.tabList).toHaveLength(2);
   });
 
-  it('active in split with replacement available: split stays, replacement focuses', () => {
+  it('closing the focused side of a split collapses to the other visible tab (never promotes a hidden one)', () => {
     const { result } = setup({
       tabs: [{ label: 'A', key: 'A' }, { label: 'B', key: 'B' }, { label: 'C' }],
       initialLayout: { direction: 'row', panes: ['A', 'B'] },
     });
     const idA = result.result.current.activeId;
-    const idC = result.result.current.tabList[2].id;
-    act(() => { result.result.current.closeTab(idA); });
-    expect(result.result.current.split).not.toBeNull();
-    expect(result.result.current.activeId).toBe(idC);
-  });
-
-  it('active in split with only `other` left: split collapses', () => {
-    const { result } = setup({
-      tabs: [{ label: 'A', key: 'A' }, { label: 'B', key: 'B' }],
-      initialLayout: { direction: 'row', panes: ['A', 'B'] },
-    });
-    const idA = result.result.current.activeId;
-    const idB = result.result.current.split!.other;
+    const idB = result.result.current.split!.second;
     act(() => { result.result.current.closeTab(idA); });
     expect(result.result.current.split).toBeNull();
     expect(result.result.current.activeId).toBe(idB);
   });
 
-  it('closing `split.other` (visible but unfocused) collapses the split, keeps focus', () => {
+  it('closing the other visible split tab collapses the split; active stays', () => {
     const { result } = setup({
       tabs: [{ label: 'A', key: 'A' }, { label: 'B', key: 'B' }],
       initialLayout: { direction: 'row', panes: ['A', 'B'] },
     });
     const idA = result.result.current.activeId;
-    const idB = result.result.current.split!.other;
+    const idB = result.result.current.split!.second;
     act(() => { result.result.current.closeTab(idB); });
     expect(result.result.current.split).toBeNull();
     expect(result.result.current.activeId).toBe(idA);
@@ -203,13 +190,13 @@ describe('useTabs: closeTab', () => {
 });
 
 describe('useTabs: derived state', () => {
-  it('visibleIds reflects side=after order', () => {
+  it('visibleIds reflects slot order [first, second]', () => {
     const { result } = setup({
       tabs: [{ label: 'A', key: 'A' }, { label: 'B', key: 'B' }],
       initialLayout: { direction: 'row', panes: ['A', 'B'] },
     });
     const idA = result.result.current.activeId;
-    const idB = result.result.current.split!.other;
+    const idB = result.result.current.split!.second;
     expect(result.result.current.visibleIds).toEqual([idA, idB]);
   });
 

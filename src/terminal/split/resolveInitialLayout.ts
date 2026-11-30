@@ -2,9 +2,6 @@ import type { TabConfig, InitialLayout } from '../types';
 import type { Tab, Split } from './types';
 import { clampRatio } from './layout';
 
-// Resolve an initial split layout against the seeded tab list once at mount.
-// Returns `{ activeId, split }`; falls back to single-pane if any reference
-// is unresolvable or `tabs` holds fewer than two entries.
 export const resolveInitialLayout = (
   seededTabs: Tab[],
   seededConfigs: TabConfig[] | undefined,
@@ -26,8 +23,8 @@ export const resolveInitialLayout = (
   return {
     activeId: first.id,
     split: {
-      other: second.id,
-      side: 'after',
+      first: first.id,
+      second: second.id,
       direction: initialLayout.direction,
       ratio: clampRatio(initialLayout.ratio ?? 0.5),
     },

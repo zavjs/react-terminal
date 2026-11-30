@@ -14,8 +14,6 @@ type UseSplitterReturn = {
   onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
 };
 
-// Pointer-drag + arrow-key handlers for the split divider. Dispatches
-// `setRatio` actions; the reducer owns clamping and no-op detection.
 export const useSplitter = ({ split, dispatch, contentRef }: UseSplitterArgs): UseSplitterReturn => {
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = split;

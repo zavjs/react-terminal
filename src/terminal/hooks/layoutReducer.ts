@@ -7,6 +7,7 @@ export type LayoutState = {
   activeId: string;
   split: Split;
   tabCounter: number;
+  narrow: boolean;
 };
 
 export type LayoutAction =
@@ -16,19 +17,35 @@ export type LayoutAction =
   | { type: 'rename'; id: string; label: string }
   | { type: 'markUnread'; id: string }
   | { type: 'setRatio'; ratio: number }
+  | { type: 'setNarrow'; narrow: boolean }
   | { type: 'applyDropAction'; action: DropAction };
 
-// Which tab ids are currently rendered in the content grid. Pure derivation
-// from state; UI reads this to decide unread/visibility.
-export const visibleIdsOf = (state: Pick<LayoutState, 'activeId' | 'split'>): string[] => {
-  if (!state.split) return [state.activeId];
-  return state.split.side === 'before'
-    ? [state.split.other, state.activeId]
-    : [state.activeId, state.split.other];
+export const visibleIdsOf = (
+  state: Pick<LayoutState, 'activeId' | 'split' | 'narrow'>,
+): string[] => {
+  if (state.narrow || !state.split) return [state.activeId];
+  return [state.split.first, state.split.second];
 };
 
-// Set unread=false on every visible tab. Returns the previous array
-// reference when nothing changed so React skips re-renders downstream.
+export const effectiveSplitOf = (state: Pick<LayoutState, 'split' | 'narrow'>): Split =>
+  state.narrow ? null : state.split;
+
+const replaceSlot = (
+  split: NonNullable<Split>,
+  from: string,
+  to: string,
+): NonNullable<Split> => ({
+  ...split,
+  first: split.first === from ? to : split.first,
+  second: split.second === from ? to : split.second,
+});
+
+const otherSlot = (split: NonNullable<Split>, id: string): string =>
+  split.first === id ? split.second : split.first;
+
+const isVisibleSlot = (split: Split, id: string): boolean =>
+  !!split && (split.first === id || split.second === id);
+
 const clearUnreadFor = (tabList: Tab[], ids: string[]): Tab[] => {
   let changed = false;
   const next = tabList.map(t => {
@@ -42,54 +59,38 @@ const clearUnreadFor = (tabList: Tab[], ids: string[]): Tab[] => {
 const clamp = (value: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, value));
 
-// Pure reducer: one state (tabList + activeId + split + tabCounter), one
-// transition function. Mirror refs are no longer needed — anything that
-// reads "current state" dispatches an action instead of reading from a
-// stale closure.
 export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutState => {
   switch (action.type) {
     case 'activate': {
       const target = action.id;
       const prevActive = state.activeId;
 
-      let nextActive = state.activeId;
-      let nextSplit = state.split;
+      const nextSplit = state.split && !isVisibleSlot(state.split, target)
+        ? replaceSlot(state.split, prevActive, target)
+        : state.split;
 
-      if (prevActive !== target) {
-        nextActive = target;
-        if (state.split && target === state.split.other) {
-          // Clicking the other visible pane keeps the layout; `side` flips
-          // so the two panes stay in the exact same screen slots. If only
-          // `other` were updated, the `side`-derived order would swap the
-          // panes visually.
-          nextSplit = {
-            ...state.split,
-            other: prevActive,
-            side: state.split.side === 'after' ? 'before' : 'after',
-          };
-        }
-      }
-
-      const nextVisible = visibleIdsOf({ activeId: nextActive, split: nextSplit });
+      const nextVisible = visibleIdsOf({
+        activeId: target,
+        split: nextSplit,
+        narrow: state.narrow,
+      });
       const nextTabList = clearUnreadFor(state.tabList, nextVisible);
 
       if (
-        nextActive === state.activeId &&
+        target === prevActive &&
         nextSplit === state.split &&
         nextTabList === state.tabList
       ) {
         return state;
       }
-
-      return { ...state, activeId: nextActive, split: nextSplit, tabList: nextTabList };
+      return { ...state, activeId: target, split: nextSplit, tabList: nextTabList };
     }
 
     case 'addTab': {
       const label = `Terminal ${state.tabCounter}`;
-      const newTab: Tab = { id: action.id, label };
       return {
         ...state,
-        tabList: [...state.tabList, newTab],
+        tabList: [...state.tabList, { id: action.id, label }],
         activeId: action.id,
         tabCounter: state.tabCounter + 1,
       };
@@ -102,19 +103,11 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
       const next = state.tabList.filter(t => t.id !== action.id);
 
       const isActive = state.activeId === action.id;
-      const isSplitOther = state.split?.other === action.id;
+      const splitHasId = !!state.split && isVisibleSlot(state.split, action.id);
 
       if (isActive) {
         if (state.split) {
-          const other = state.split.other;
-          const replacement = next.find(t => t.id !== other);
-          if (replacement) {
-            return {
-              ...state,
-              tabList: clearUnreadFor(next, [replacement.id, other]),
-              activeId: replacement.id,
-            };
-          }
+          const other = otherSlot(state.split, action.id);
           return {
             ...state,
             tabList: clearUnreadFor(next, [other]),
@@ -130,7 +123,7 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
         };
       }
 
-      if (isSplitOther) {
+      if (splitHasId) {
         return { ...state, tabList: next, split: null };
       }
 
@@ -148,8 +141,6 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
     }
 
     case 'markUnread': {
-      // Hidden tabs only — a visible pane receiving output must not sprout
-      // an unread dot (spec §6.2).
       if (visibleIdsOf(state).includes(action.id)) return state;
       let changed = false;
       const nextTabList = state.tabList.map(t => {
@@ -167,10 +158,28 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
       return { ...state, split: { ...state.split, ratio: clamped } };
     }
 
+    case 'setNarrow': {
+      if (state.narrow === action.narrow) return state;
+      if (!action.narrow && state.split) {
+        const nextVisible = visibleIdsOf({
+          activeId: state.activeId,
+          split: state.split,
+          narrow: false,
+        });
+        const nextTabList = clearUnreadFor(state.tabList, nextVisible);
+        return { ...state, narrow: false, tabList: nextTabList };
+      }
+      return { ...state, narrow: action.narrow };
+    }
+
     case 'applyDropAction': {
       const a = action.action;
       if (a.kind === 'noop') return state;
-      const nextVisible = visibleIdsOf({ activeId: a.activeId, split: a.split });
+      const nextVisible = visibleIdsOf({
+        activeId: a.activeId,
+        split: a.split,
+        narrow: state.narrow,
+      });
       return {
         ...state,
         activeId: a.activeId,

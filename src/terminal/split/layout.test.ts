@@ -3,8 +3,8 @@ import { clampRatio, gridStyleFor, paneAreaFor, splitterAreaFor } from './layout
 import { SPLIT_RATIO_MIN, SPLIT_RATIO_MAX, SPLITTER_TRACK_PX } from './constants';
 import type { Split } from './types';
 
-const rowSplit: NonNullable<Split> = { other: 'B', side: 'after', direction: 'row', ratio: 0.4 };
-const colSplit: NonNullable<Split> = { other: 'B', side: 'after', direction: 'column', ratio: 0.6 };
+const rowSplit: NonNullable<Split> = { first: 'A', second: 'B', direction: 'row', ratio: 0.4 };
+const colSplit: NonNullable<Split> = { first: 'A', second: 'B', direction: 'column', ratio: 0.6 };
 
 describe('clampRatio', () => {
   it('returns value unchanged when within bounds', () => {

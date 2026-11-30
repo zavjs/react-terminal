@@ -1,7 +1,4 @@
-/* Drop overlay — highlights the target zone while a tab is being dragged
-   over the grid. Pointer-events off so the drag keeps firing on the
-   underlying content. Positioned absolutely so it can span across grid
-   cells without taking a cell of its own. */
+/* pointer-events:none — drag keeps firing on the underlying content. */
 .dropOverlay {
   position: absolute;
   top: 0;
@@ -24,8 +21,6 @@
   right: 0;
 }
 
-/* Center zone spans the whole content area: dropping here collapses the
-   split onto the dragged tab (full view). */
 .dropZone-center {
   left: 0;
   right: 0;
@@ -33,10 +28,6 @@
   border-style: solid;
 }
 
-/* No-op drop (dragging a tab onto the slot it already occupies). Mutes
-   the overlay with a dotted gray border + "not allowed" cursor —
-   present enough to signal "we see the drag", quiet enough to say
-   "nothing will happen". */
 .dropOverlayDisabled {
   background: transparent;
   border-color: rgba(140, 140, 140, 0.2);

@@ -41,18 +41,16 @@ const Terminal = (props: TerminalProps) => {
     tabList,
     activeId,
     split,
+    narrow,
     activateTab, addTab, closeTab,
     dispatch,
   } = useTabs({ tabs, initialLayout: props.initialLayout, registry });
 
-  // Narrow containers collapse the split to the focused pane but keep
-  // `split` state intact so widening restores the layout.
-  const isNarrow = useNarrowWrapper(wrapperRef);
-  const effectiveSplit = isNarrow ? null : split;
+  useNarrowWrapper(wrapperRef, dispatch);
 
-  // Defer teardown by a microtask-ish tick so StrictMode's simulated unmount
-  // does not abort live programs. A real unmount's cleanup fires and the
-  // timer runs; a StrictMode remount's setup fires first and cancels it.
+  // Deferred teardown: StrictMode's simulated unmount would otherwise
+  // abort every live program. The timer gets cancelled if the remount's
+  // setup fires first.
   useEffect(() => {
     if (teardownTimer.current !== undefined) {
       clearTimeout(teardownTimer.current);
@@ -80,13 +78,13 @@ const Terminal = (props: TerminalProps) => {
     }
   }, []);
 
-  const splitterHandlers = useSplitter({ split: effectiveSplit, dispatch, contentRef: tabContentRef });
+  const splitterHandlers = useSplitter({ split, dispatch, contentRef: tabContentRef });
   const dnd = useTabDnd({
     activeId,
-    split: effectiveSplit,
+    split,
     dispatch,
     contentRef: tabContentRef,
-    enabled: !isNarrow,
+    enabled: !narrow,
   });
 
   const tabStyle = resolveTabStyle(profile?.tabs);
@@ -158,7 +156,7 @@ const Terminal = (props: TerminalProps) => {
         <TabPaneGrid
           tabList={tabList}
           activeId={activeId}
-          split={effectiveSplit}
+          split={split}
           activateTab={activateTab}
           contentRef={tabContentRef}
           splitterHandlers={splitterHandlers}

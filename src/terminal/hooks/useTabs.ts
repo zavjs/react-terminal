@@ -4,7 +4,13 @@ import { nanoid } from 'nanoid';
 import type { TabConfig, InitialLayout } from '../types';
 import type { Tab, Split } from '../split/types';
 import { resolveInitialLayout } from '../split/resolveInitialLayout';
-import { layoutReducer, visibleIdsOf, type LayoutAction, type LayoutState } from './layoutReducer';
+import {
+  layoutReducer,
+  visibleIdsOf,
+  effectiveSplitOf,
+  type LayoutAction,
+  type LayoutState,
+} from './layoutReducer';
 
 type UseTabsArgs = {
   tabs: boolean | TabConfig[] | undefined;
@@ -15,7 +21,9 @@ type UseTabsArgs = {
 export type UseTabsReturn = {
   tabList: Tab[];
   activeId: string;
+  /** Narrow-aware split: `null` when the wrapper is narrow. */
   split: Split;
+  narrow: boolean;
   visibleIds: string[];
   slotOf: (id: string) => 'first' | 'second' | null;
   activateTab: (id: string) => void;
@@ -24,10 +32,6 @@ export type UseTabsReturn = {
   dispatch: Dispatch<LayoutAction>;
 };
 
-// Owns the tab lifecycle via a single reducer. State (tabList, activeId,
-// split) transitions through pure actions so sub-hooks (useSplitter,
-// useTabDnd) and view-level callbacks all dispatch instead of calling
-// scattered setters. Visibility is derived — no mirror refs.
 export const useTabs = ({ tabs, initialLayout, registry }: UseTabsArgs): UseTabsReturn => {
   const initial = useMemo<LayoutState>(() => {
     const seededTabs: Tab[] = Array.isArray(tabs) && tabs.length > 0
@@ -35,7 +39,7 @@ export const useTabs = ({ tabs, initialLayout, registry }: UseTabsArgs): UseTabs
       : [{ id: nanoid(), label: 'Terminal 1' }];
     const seededConfigs = Array.isArray(tabs) ? tabs : undefined;
     const { activeId, split } = resolveInitialLayout(seededTabs, seededConfigs, initialLayout);
-    return { tabList: seededTabs, activeId, split, tabCounter: 2 };
+    return { tabList: seededTabs, activeId, split, tabCounter: 2, narrow: false };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -43,6 +47,10 @@ export const useTabs = ({ tabs, initialLayout, registry }: UseTabsArgs): UseTabs
 
   const visibleIds = useMemo(
     () => visibleIdsOf(state),
+    [state],
+  );
+  const effectiveSplit = useMemo<Split>(
+    () => effectiveSplitOf(state),
     [state],
   );
 
@@ -57,7 +65,6 @@ export const useTabs = ({ tabs, initialLayout, registry }: UseTabsArgs): UseTabs
   const addTab = useCallback(() => dispatch({ type: 'addTab', id: nanoid() }), []);
 
   const closeTab = useCallback((id: string) => {
-    // Program lifecycle is the only side effect — reducer stays pure.
     registry.current.get(id)?.abort();
     registry.current.delete(id);
     dispatch({ type: 'closeTab', id });
@@ -66,7 +73,8 @@ export const useTabs = ({ tabs, initialLayout, registry }: UseTabsArgs): UseTabs
   return {
     tabList: state.tabList,
     activeId: state.activeId,
-    split: state.split,
+    split: effectiveSplit,
+    narrow: state.narrow,
     visibleIds,
     slotOf,
     activateTab,

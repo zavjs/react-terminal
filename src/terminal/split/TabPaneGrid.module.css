@@ -1,7 +1,3 @@
-/* Grid layout — a single flat container holds every pane (hidden or
-   visible) plus, in split mode, the divider. Positions are set per-child
-   via `grid-column` / `grid-row` so switching layouts never re-parents a
-   pane (which would unmount useTerminal and discard its log). */
 .tabContent {
   flex: 1;
   min-height: 0;
@@ -19,7 +15,6 @@
   height: 100%;
 }
 
-/* In split mode, the focused pane gets a subtle accent border. */
 .paneFocused {
   box-shadow: inset 0 0 0 1px #4af;
 }

@@ -53,10 +53,8 @@ const noopContentProps: DndContentProps = {
   onDrop: () => {},
 };
 
-// Tab drag-and-drop: state + handlers + overlay-preview. Drops dispatch
-// `applyDropAction` so the reducer owns the state transition. Drag
-// guards read `dataTransfer` (not React state) to avoid the dragover-
-// vs-re-render race.
+// Drag guards read `dataTransfer` synchronously — React state hasn't
+// updated yet when dragover fires right after dragstart.
 export const useTabDnd = ({
   activeId,
   split,
@@ -102,6 +100,8 @@ export const useTabDnd = ({
       const rect = contentRef.current.getBoundingClientRect();
       setDropZone(computeDropZone(event.clientX, rect));
     },
+    // Nested children fire dragleave as the cursor crosses them; clear
+    // the overlay only when the cursor exits the content element itself.
     onDragLeave: (event) => {
       if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
       setDropZone(null);

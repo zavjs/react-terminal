@@ -35,9 +35,8 @@ export const TerminalPane = (props: TerminalPaneProps) => {
     if (autoFocus) inputRef.current?.focus();
   }, [autoFocus]);
 
-  // Start the tab's program exactly once. The registry check prevents a
-  // second fire under StrictMode — the first run registers the AC, so the
-  // second run finds it and skips. Cleanup does not abort (only closeTab does).
+  // StrictMode re-runs this effect; the registry check keeps the
+  // program from being launched twice.
   useEffect(() => {
     if (!autoStart || !tabId || !registry) return;
     if (registry.current.has(tabId)) return;
@@ -53,10 +52,9 @@ export const TerminalPane = (props: TerminalPaneProps) => {
     }
   }, [log, openLine]);
 
-  // Keep the view pinned to the bottom across pane resizes (split divider
-  // drag, container width change) and when a hidden pane becomes visible.
-  // `scrollHeight` is 0 under `display: none`, so output that arrives while
-  // hidden can't be scrolled; this reattaches to the bottom on reveal.
+  // `scrollHeight` reads 0 while a pane is `display: none`, so output
+  // received while hidden can't be scrolled at the time — reattach to
+  // the bottom whenever the pane changes size.
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;

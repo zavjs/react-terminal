@@ -5,9 +5,6 @@ type Props = {
   state: OverlayState | null;
 };
 
-// Renders the drop-target highlight while a tab drag is live over the
-// content grid. Pointer-events off so the drag keeps bubbling to the
-// underlying content. Returns null when nothing is being dragged.
 export const DropOverlay = ({ state }: Props) => {
   if (!state) return null;
   const className = [

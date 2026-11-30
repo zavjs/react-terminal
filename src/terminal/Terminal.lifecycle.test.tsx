@@ -304,36 +304,29 @@ describe('Terminal lifecycle', () => {
     unmount();
   });
 
-  it('closing a focused tab added on top of a split keeps the split alive', async () => {
+  it('closing the focused side of a split collapses to the other visible pane', async () => {
     const { container, unmount } = render(
       <Terminal
-        tabs={[{ label: 'LEFT', key: 'L' }, { label: 'RIGHT', key: 'R' }]}
+        tabs={[{ label: 'LEFT', key: 'L' }, { label: 'RIGHT', key: 'R' }, { label: 'EXTRA' }]}
         initialLayout={{ direction: 'row', panes: ['L', 'R'] }}
       />
     );
     await flush();
 
-    // Initial state: LEFT + RIGHT visible, separator present.
-    expect(container.querySelectorAll('[contenteditable="true"]').length).toBe(2);
+    // Initial: all three panes are mounted (LEFT + RIGHT visible via the
+    // split, EXTRA hidden with display:none). Separator confirms split.
+    expect(container.querySelectorAll('[contenteditable="true"]').length).toBe(3);
     expect(container.querySelector('[role="separator"]')).not.toBeNull();
 
-    // Click `+` to add a third tab — it becomes the focused pane and
-    // replaces LEFT's slot in the split (per activateTab's "hidden tab"
-    // rule). RIGHT stays in its slot.
-    const addBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent === '+');
-    expect(addBtn).toBeTruthy();
-    fireEvent.click(addBtn!);
-    await flush();
-    expect(container.querySelector('[role="separator"]')).not.toBeNull();
-
-    // Close the newly added (third) tab from its × in the tab bar. The
-    // split must survive — a non-`other` tab (LEFT) takes the focused slot.
+    // Close LEFT (the focused pane in the split). The split must
+    // collapse to RIGHT — EXTRA must not be promoted into the split.
     const closeBtns = Array.from(container.querySelectorAll('button')).filter(b => b.textContent === '×');
-    // Order in tab bar: LEFT, RIGHT, Terminal 2 → close the third.
-    fireEvent.click(closeBtns[2]!, { stopPropagation: () => {} });
+    // Order in tab bar: LEFT, RIGHT, EXTRA → close the first.
+    fireEvent.click(closeBtns[0]!, { stopPropagation: () => {} });
     await flush();
 
-    expect(container.querySelector('[role="separator"]')).not.toBeNull();
+    expect(container.querySelector('[role="separator"]')).toBeNull();
+    // RIGHT + EXTRA remain mounted; only RIGHT is visible.
     expect(container.querySelectorAll('[contenteditable="true"]').length).toBe(2);
     unmount();
   });

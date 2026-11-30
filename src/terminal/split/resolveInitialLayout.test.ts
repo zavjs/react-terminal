@@ -41,8 +41,8 @@ describe('resolveInitialLayout', () => {
     });
     expect(result.activeId).toBe('id-0');
     expect(result.split).toEqual({
-      other: 'id-2',
-      side: 'after',
+      first: 'id-0',
+      second: 'id-2',
       direction: 'row',
       ratio: 0.5,
     });
@@ -55,7 +55,8 @@ describe('resolveInitialLayout', () => {
       panes: ['bravo', 'alpha'],
     });
     expect(result.activeId).toBe('id-1');
-    expect(result.split?.other).toBe('id-0');
+    expect(result.split?.first).toBe('id-1');
+    expect(result.split?.second).toBe('id-0');
     expect(result.split?.direction).toBe('column');
   });
 
@@ -66,7 +67,8 @@ describe('resolveInitialLayout', () => {
       panes: ['alpha', 1],
     });
     expect(result.activeId).toBe('id-0');
-    expect(result.split?.other).toBe('id-1');
+    expect(result.split?.first).toBe('id-0');
+    expect(result.split?.second).toBe('id-1');
   });
 
   it('falls back when first and second resolve to the same tab', () => {
