@@ -189,6 +189,207 @@ describe('Terminal lifecycle', () => {
     unmount();
   });
 
+  it('initialLayout opens the terminal already split', async () => {
+    const prog: Program = {
+      name: 'p', async run(ctx) { while (!ctx.signal.aborted) await ctx.prompt(); },
+    };
+    const { container, unmount } = render(
+      <Terminal
+        tabs={[{ label: 'a', key: 'A', program: prog }, { label: 'b', key: 'B' }]}
+        initialLayout={{ direction: 'row', panes: ['A', 'B'] }}
+      />
+    );
+    await flush();
+
+    // Both panes mount with an editable input, split renders a separator.
+    const editables = container.querySelectorAll('[contenteditable="true"]');
+    expect(editables.length).toBe(2);
+    expect(container.querySelector('[role="separator"]')).not.toBeNull();
+    unmount();
+  });
+
+  it('initialLayout is ignored when a reference cannot be resolved', async () => {
+    const { container, unmount } = render(
+      <Terminal
+        tabs={[{ label: 'a', key: 'A' }, { label: 'b' }]}
+        initialLayout={{ direction: 'row', panes: ['A', 'MISSING'] }}
+      />
+    );
+    await flush();
+    expect(container.querySelector('[role="separator"]')).toBeNull();
+    unmount();
+  });
+
+  it('split layout does not re-parent panes: closing the split keeps the surviving pane alive', async () => {
+    let outputs = 0;
+    const emitter: Program = {
+      name: 'em',
+      async run(ctx) {
+        ctx.print('hello');
+        outputs++;
+        while (!ctx.signal.aborted) await ctx.prompt();
+      },
+    };
+    const { container, unmount } = render(
+      <Terminal
+        tabs={[{ label: 'a', key: 'A', program: emitter }, { label: 'b', key: 'B' }]}
+        initialLayout={{ direction: 'row', panes: ['A', 'B'] }}
+      />
+    );
+    await flush();
+    expect(outputs).toBe(1);
+    expect(container.textContent).toContain('hello');
+
+    // Close tab B (the non-focused split side) — layout collapses to single;
+    // tab A keeps its log. React must not have remounted TerminalPane A.
+    const closeBtns = Array.from(container.querySelectorAll('button')).filter(
+      b => b.textContent === '×'
+    );
+    // Second × belongs to B (visibleIds = [A, B]).
+    fireEvent.click(closeBtns[1]!, { stopPropagation: () => {} });
+    await flush();
+
+    expect(outputs).toBe(1); // program did not re-run
+    expect(container.textContent).toContain('hello'); // log survived
+    expect(container.querySelector('[role="separator"]')).toBeNull();
+    unmount();
+  });
+
+  it('closing the focused split side collapses to the other pane', async () => {
+    const prog: Program = {
+      name: 'p', async run(ctx) { while (!ctx.signal.aborted) await ctx.prompt(); },
+    };
+    const { container, unmount } = render(
+      <Terminal
+        tabs={[{ label: 'a', key: 'A', program: prog }, { label: 'b', key: 'B' }]}
+        initialLayout={{ direction: 'row', panes: ['A', 'B'] }}
+      />
+    );
+    await flush();
+
+    // Close A (the focused pane). Split collapses; B is the sole pane.
+    const closeBtns = Array.from(container.querySelectorAll('button')).filter(
+      b => b.textContent === '×'
+    );
+    fireEvent.click(closeBtns[0]!, { stopPropagation: () => {} });
+    await flush();
+
+    expect(container.querySelector('[role="separator"]')).toBeNull();
+    const editables = container.querySelectorAll('[contenteditable="true"]');
+    expect(editables.length).toBe(1);
+    unmount();
+  });
+
+  it('visible but unfocused pane does not get an unread dot on output', async () => {
+    const bg: Program = {
+      name: 'bg',
+      async run(ctx) {
+        await ctx.sleep(10);
+        ctx.print('ping');
+        while (!ctx.signal.aborted) await ctx.prompt();
+      },
+    };
+    const { container, unmount } = render(
+      <Terminal
+        tabs={[{ label: 'active', key: 'A' }, { label: 'bg', key: 'B', program: bg }]}
+        initialLayout={{ direction: 'row', panes: ['A', 'B'] }}
+      />
+    );
+    await flush(50);
+
+    // The visible bg pane fired `onOutput` but, because it is visible, its
+    // tab label must not sprout an unread dot.
+    const dotCount = (container.textContent?.match(/•/g) ?? []).length;
+    expect(dotCount).toBe(0);
+    unmount();
+  });
+
+  it('closing the focused side of a split collapses to the other visible pane', async () => {
+    const { container, unmount } = render(
+      <Terminal
+        tabs={[{ label: 'LEFT', key: 'L' }, { label: 'RIGHT', key: 'R' }, { label: 'EXTRA' }]}
+        initialLayout={{ direction: 'row', panes: ['L', 'R'] }}
+      />
+    );
+    await flush();
+
+    // Initial: all three panes are mounted (LEFT + RIGHT visible via the
+    // split, EXTRA hidden with display:none). Separator confirms split.
+    expect(container.querySelectorAll('[contenteditable="true"]').length).toBe(3);
+    expect(container.querySelector('[role="separator"]')).not.toBeNull();
+
+    // Close LEFT (the focused pane in the split). The split must
+    // collapse to RIGHT — EXTRA must not be promoted into the split.
+    const closeBtns = Array.from(container.querySelectorAll('button')).filter(b => b.textContent === '×');
+    // Order in tab bar: LEFT, RIGHT, EXTRA → close the first.
+    fireEvent.click(closeBtns[0]!, { stopPropagation: () => {} });
+    await flush();
+
+    expect(container.querySelector('[role="separator"]')).toBeNull();
+    // RIGHT + EXTRA remain mounted; only RIGHT is visible.
+    expect(container.querySelectorAll('[contenteditable="true"]').length).toBe(2);
+    unmount();
+  });
+
+  it('clicking the other visible split pane moves focus but keeps slot positions', async () => {
+    const { container, unmount } = render(
+      <Terminal
+        tabs={[{ label: 'LEFT', key: 'L' }, { label: 'RIGHT', key: 'R' }]}
+        initialLayout={{ direction: 'row', panes: ['L', 'R'] }}
+      />
+    );
+    await flush();
+
+    const paneWraps = Array.from(container.querySelectorAll('[contenteditable]'))
+      .map(el => el.closest('div[style*="grid"]')) as (HTMLElement | null)[];
+    // Before click: LEFT is focused (first slot), RIGHT is unfocused (second
+    // slot). Grid areas are set per-pane via inline style; read the inline
+    // grid-column value for a stable identity check.
+    const styleOf = (el: HTMLElement | null) => el?.getAttribute('style') ?? '';
+    const leftColBefore = styleOf(paneWraps[0]);
+    const rightColBefore = styleOf(paneWraps[1]);
+
+    // Find the RIGHT pane's editable and click to focus it.
+    const editables = container.querySelectorAll('[contenteditable="true"]');
+    expect(editables.length).toBe(2);
+    fireEvent.pointerDown(editables[1]);
+    await flush();
+
+    // Panes must still render at the same grid positions — LEFT pane keeps
+    // its grid-column, RIGHT pane keeps its grid-column. Only the focus
+    // outline (via `paneFocused` class) should have moved.
+    const paneWrapsAfter = Array.from(container.querySelectorAll('[contenteditable]'))
+      .map(el => el.closest('div[style*="grid"]')) as (HTMLElement | null)[];
+    expect(styleOf(paneWrapsAfter[0])).toBe(leftColBefore);
+    expect(styleOf(paneWrapsAfter[1])).toBe(rightColBefore);
+    unmount();
+  });
+
+  it('splitter arrow keys nudge ratio within clamp bounds', async () => {
+    const { container, unmount } = render(
+      <Terminal
+        tabs={[{ label: 'a', key: 'A' }, { label: 'b', key: 'B' }]}
+        initialLayout={{ direction: 'row', panes: ['A', 'B'], ratio: 0.5 }}
+      />
+    );
+    await flush();
+
+    const sep = container.querySelector('[role="separator"]') as HTMLElement;
+    expect(sep).not.toBeNull();
+    expect(sep.getAttribute('aria-valuenow')).toBe('50');
+
+    fireEvent.keyDown(sep, { key: 'ArrowRight' });
+    await flush();
+    expect(sep.getAttribute('aria-valuenow')).toBe('55');
+
+    // Nudge past the upper clamp (0.8 = 80) — enough presses to overshoot.
+    for (let i = 0; i < 20; i++) fireEvent.keyDown(sep, { key: 'ArrowRight' });
+    await flush();
+    expect(sep.getAttribute('aria-valuenow')).toBe('80');
+
+    unmount();
+  });
+
   it('output in an inactive tab sets the unread dot; activating the tab clears it', async () => {
     const bus = createBus();
     const bg: Program = {
