@@ -23,7 +23,7 @@ type UseTerminalOptions = TerminalProps & {
 };
 
 const DEFAULT_MOTD = (info: { lastLogin: string }) =>
-  `Last Login: ${info.lastLogin} on Console\nPress \`help\` to see available commands`;
+  `Last Login: ${info.lastLogin} on Console\n\x1b[90mPress \`help\` to see available commands\x1b[0m\n`;
 
 const resolveMotd = (
   motd: TerminalProps['motd'],
