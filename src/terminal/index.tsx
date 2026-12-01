@@ -5,10 +5,10 @@ import { resolveTabStyle } from './tabStyle';
 import { useBackgroundServices } from './hooks/useBackgroundServices';
 import { useTabs } from './hooks/useTabs';
 import { SettingsModal } from './components/SettingsModal';
-import { SettingsDrawer } from './components/SettingsDrawer';
+import { MenuBar } from './components/MenuBar/MenuBar';
+import { TabBar } from './components/TabBar/TabBar';
 import { createBus } from './utils/bus';
 import { buildCssVars } from './cssVars';
-import { GearIcon } from './icons/GearIcon';
 import { TerminalPane } from './TerminalPane';
 import { useSplitter } from './split/useSplitter';
 import { useTabDnd } from './split/useTabDnd';
@@ -18,7 +18,6 @@ import styles from './Terminal.module.css';
 
 const Terminal = (props: TerminalProps) => {
   const {
-    settingsDisplay = 'modal',
     profiles,
     profile,
     onProfileChange,
@@ -90,66 +89,25 @@ const Terminal = (props: TerminalProps) => {
   const tabStyle = resolveTabStyle(profile?.tabs);
   const cssVars = buildCssVars(profile, tabStyle);
 
-  const hasSettings = profiles && profile && onProfileChange;
+  const hasSettings = !!(profiles && profile && onProfileChange);
   const hasTabs = tabs === true || (Array.isArray(tabs) && tabs.length > 0);
+  const toggleSettings = () => setSettingsOpen(o => !o);
 
   return (
     <div ref={wrapperRef} className={styles.wrapper} style={cssVars} onKeyDown={handleWrapperKeyDown}>
       {hasTabs ? (
-        <div className={styles.tabBar}>
-          <div className={styles.dots}>
-            <span className={`${styles.barOption} ${styles.red}`} />
-            <span className={`${styles.barOption} ${styles.blue}`} />
-            <span className={`${styles.barOption} ${styles.green}`} />
-          </div>
-          <div className={styles.tabStrip}>
-            {tabList.map(tab => (
-              <div
-                key={tab.id}
-                className={`${styles.tab} ${tab.id === activeId ? styles.activeTab : ''}`}
-                {...dnd.tabProps(tab.id)}
-                onClick={() => activateTab(tab.id)}
-              >
-                <span className={styles.tabLabel}>
-                  {tab.unread && <span className={styles.unreadDot}>•</span>}
-                  {tab.label}
-                </span>
-                {tabList.length > 1 && (
-                  <button
-                    className={styles.closeBtn}
-                    onClick={e => { e.stopPropagation(); closeTab(tab.id); }}
-                  >×</button>
-                )}
-              </div>
-            ))}
-          </div>
-          <button className={styles.addBtn} onClick={addTab} title="New tab">+</button>
-          {hasSettings && (
-            <button
-              className={styles.settingsBtn}
-              onClick={() => setSettingsOpen(o => !o)}
-              title="Settings (⌘,)"
-            >
-              <GearIcon />
-            </button>
-          )}
-        </div>
+        <TabBar
+          tabList={tabList}
+          activeId={activeId}
+          tabProps={dnd.tabProps}
+          activateTab={activateTab}
+          closeTab={closeTab}
+          addTab={addTab}
+          hasSettings={hasSettings}
+          onOpenSettings={toggleSettings}
+        />
       ) : (
-        <div className={styles.menuBar}>
-          <span className={`${styles.barOption} ${styles.red}`} />
-          <span className={`${styles.barOption} ${styles.blue}`} />
-          <span className={`${styles.barOption} ${styles.green}`} />
-          <div className={styles.menuBarSpacer} />
-          {hasSettings && (
-            <button
-              className={styles.settingsBtn}
-              onClick={e => { e.stopPropagation(); setSettingsOpen(o => !o); }}
-              title="Settings (⌘,)"
-            >
-              <GearIcon />
-            </button>
-          )}
-        </div>
+        <MenuBar hasSettings={hasSettings} onOpenSettings={toggleSettings} />
       )}
 
       {hasTabs ? (
@@ -182,18 +140,8 @@ const Terminal = (props: TerminalProps) => {
         <TerminalPane {...props} bus={activeBus} />
       )}
 
-      {hasSettings && settingsDisplay === 'modal' && settingsOpen && (
+      {hasSettings && profiles && profile && onProfileChange && settingsOpen && (
         <SettingsModal
-          profiles={profiles}
-          profile={profile}
-          onChange={onProfileChange}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
-
-      {hasSettings && settingsDisplay === 'drawer' && (
-        <SettingsDrawer
-          open={settingsOpen}
           profiles={profiles}
           profile={profile}
           onChange={onProfileChange}

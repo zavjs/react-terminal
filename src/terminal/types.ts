@@ -136,6 +136,5 @@ export type TerminalProps = {
   profiles?: TerminalProfile[];
   profile?: TerminalProfile;
   onProfileChange?: (profile: TerminalProfile) => void;
-  settingsDisplay?: 'modal' | 'drawer';
   bus?: Bus;
 };
