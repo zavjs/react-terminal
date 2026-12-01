@@ -1,10 +1,12 @@
 import { nanoid } from 'nanoid';
-import type { Program, ProgramCtx } from '../../terminal';
+import type { Program, ProgramCtx, Bus } from '../../terminal';
 import { parseLine, formatLine, isServerPrefix, type IrcMessage } from './protocol';
 import { createBusTransport, type IrcTransport } from './transport';
+import type { IrcEvents } from './events';
 import {
   formatPrivmsg, formatNoticeFromNick, formatServerNotice,
-  formatJoin, formatPart, formatQuit, formatChannelInfo, formatTimestamp,
+  formatJoin, formatPart, formatQuit, formatChannelInfo, formatMode,
+  formatTimestamp, dim,
 } from './format';
 
 export type IrcClientOptions = {
@@ -13,6 +15,8 @@ export type IrcClientOptions = {
   channel: string;
   /** Cosmetic server name used in the fake connect sequence. */
   server?: string;
+  /** Cosmetic host used in the local "joined" line (`nick@host`). Defaults to `server`. */
+  host?: string;
   /** Tab title; default: `${BASE} [${channel}]` where BASE is `channel.slice(1).toUpperCase()`. */
   title?: string;
   /** Prompt string. Default: `[<green>channel</green>] <yellow>nick</yellow>> `. */
@@ -21,6 +25,13 @@ export type IrcClientOptions = {
   interruptMessage?: string;
   /** When true, typing `/quit` prints `interruptMessage` instead of disconnecting. */
   trapQuit?: boolean;
+  /** Per-nick SGR parameter strings (e.g. `'38;2;0;255;65'`). Falls back to a
+   *  stable hash-colour for nicks not listed here. */
+  nickColors?: Record<string, string>;
+  /** Dim verb rendered between the nick and the message. Defaults below. */
+  privmsgVerb?: string;     // default `'says:'`
+  noticeVerb?: string;      // default `'receives:'`
+  selfVerb?: string;        // default `''` — your own line has no verb
 };
 
 const DEFAULT_SERVER = 'ops.mainframe.net';
@@ -29,20 +40,26 @@ type RouteInput = {
   msg: IrcMessage;
   myNick: string;
   ts: string;
+  nickColors?: Record<string, string>;
+  privmsgVerb?: string;
+  noticeVerb?: string;
 };
 
 /** Pure render: given an inbound IRC message and the client's own nick,
  *  produce the display line to print (or `null` for "don't print"). */
-export const renderIncoming = ({ msg, myNick, ts }: RouteInput): string | null => {
+export const renderIncoming = ({ msg, myNick, ts, nickColors, privmsgVerb, noticeVerb }: RouteInput): string | null => {
   const { command, params, prefix } = msg;
+  const color = (nick: string) => nickColors?.[nick];
   if (command === 'PRIVMSG') {
     const [, text] = params;
-    return formatPrivmsg(prefix?.nick ?? '?', text ?? '', ts);
+    const from = prefix?.nick ?? '?';
+    return formatPrivmsg(from, text ?? '', ts, { color: color(from), verb: privmsgVerb ?? 'says:' });
   }
   if (command === 'NOTICE') {
     const [, text] = params;
     if (isServerPrefix(prefix)) return formatServerNotice(text ?? '');
-    return formatNoticeFromNick(prefix?.nick ?? '?', text ?? '', ts);
+    const from = prefix?.nick ?? '?';
+    return formatNoticeFromNick(from, text ?? '', ts, { color: color(from), verb: noticeVerb ?? 'receives:' });
   }
   if (command === 'JOIN') {
     if (prefix?.nick === myNick) return null;
@@ -53,6 +70,10 @@ export const renderIncoming = ({ msg, myNick, ts }: RouteInput): string | null =
   }
   if (command === 'QUIT') {
     return formatQuit(prefix?.nick ?? '?', params[0] ?? '', ts);
+  }
+  if (command === 'MODE') {
+    const [target, mode] = params;
+    return formatMode(prefix?.nick ?? '?', target ?? '', mode, ts);
   }
   if (command === '332') return formatChannelInfo(`${params[1]} topic: ${params[2]}`, ts);
   if (command === '353') return formatChannelInfo(`${params[2]} users: ${params[3]}`, ts);
@@ -69,7 +90,12 @@ const defaultTitle = (channel: string) =>
 export const ircClient = (opts: IrcClientOptions): Program => ({
   name: 'irc',
   async run(ctx: ProgramCtx) {
-    const { nick, channel, server = DEFAULT_SERVER } = opts;
+    const bus = ctx.bus as Bus<IrcEvents>;
+    const {
+      nick, channel, server = DEFAULT_SERVER, host = server,
+      nickColors, privmsgVerb, noticeVerb,
+    } = opts;
+    const selfVerb = opts.selfVerb ?? '';
     const title = opts.title ?? defaultTitle(channel);
     const promptStr = opts.prompt ?? defaultPrompt(channel, nick);
     ctx.setTitle(title);
@@ -83,38 +109,38 @@ export const ircClient = (opts: IrcClientOptions): Program => ({
     }
 
     const id = nanoid();
-    const transport: IrcTransport = createBusTransport(ctx.bus, id, 'client');
+    const transport: IrcTransport = createBusTransport(bus, id, 'client');
 
     transport.onLine((raw) => {
       let msg: IrcMessage;
       try { msg = parseLine(raw); } catch { return; }
       const ts = formatTimestamp(new Date());
-      const line = renderIncoming({ msg, myNick: nick, ts });
+      const line = renderIncoming({ msg, myNick: nick, ts, nickColors, privmsgVerb, noticeVerb });
       if (line !== null) ctx.print(line);
     });
 
-    // Cosmetic connect sequence — rendered locally; the server's 001 is silent.
-    const srv = (text: string) => ctx.print(`${formatTimestamp(new Date())} -${server}- ${text}`);
-    const sys = (text: string) => ctx.print(formatChannelInfo(`*** ${text}`, formatTimestamp(new Date())));
-    srv('\x1b[2m\x1b[90m*** Looking up your hostname...\x1b[0m');
+    // Cosmetic connect sequence — rendered locally, dim as a whole. The
+    // server's 001 is silent (handled implicitly by the names/topic replies
+    // that follow the JOIN).
+    const srv = (text: string) => ctx.print(dim(`${formatTimestamp(new Date())} -${server}- ${text}`));
+    const sys = (text: string) => ctx.print(dim(`${formatTimestamp(new Date())} *** ${text}`));
+    srv('*** Looking up your hostname...');
     await ctx.sleep(300);
-    srv('\x1b[2m\x1b[90m*** Found your hostname\x1b[0m');
+    srv('*** Found your hostname');
     await ctx.sleep(200);
-    srv('\x1b[2m\x1b[90m*** Checking ident...\x1b[0m');
+    srv('*** Checking ident...');
     await ctx.sleep(400);
-    srv('\x1b[2m\x1b[90m*** No ident response\x1b[0m');
+    srv('*** No ident response');
     await ctx.sleep(150);
     ctx.print('');
 
-    ctx.bus.send('irc:connect', { id });
+    bus.send('irc:connect', { id });
     transport.send(formatLine({ command: 'NICK', params: [nick] }));
     transport.send(formatLine({ command: 'USER', params: [nick, '0', '*', nick] }));
     transport.send(formatLine({ command: 'JOIN', params: [channel] }));
 
-    sys(`${nick} (${nick}@${server}) has joined ${channel}`);
+    sys(`${nick} (${nick}@${host}) has joined ${channel}`);
     ctx.print('');
-
-    let currentChannel = channel;
 
     while (!ctx.signal.aborted) {
       const line = await ctx.prompt();
@@ -127,15 +153,10 @@ export const ircClient = (opts: IrcClientOptions): Program => ({
         const lower = cmd.toLowerCase();
         if (lower === 'me') {
           const ctcp = `\x01ACTION ${payload}\x01`;
-          transport.send(formatLine({ command: 'PRIVMSG', params: [currentChannel, ctcp] }));
-          ctx.print(formatPrivmsg(nick, ctcp, formatTimestamp(new Date())));
-          continue;
-        }
-        if (lower === 'join') {
-          const next = rest[0];
-          if (!next) continue;
-          transport.send(formatLine({ command: 'JOIN', params: [next] }));
-          currentChannel = next;
+          transport.send(formatLine({ command: 'PRIVMSG', params: [channel, ctcp] }));
+          ctx.print(formatPrivmsg(nick, ctcp, formatTimestamp(new Date()), {
+            color: nickColors?.[nick], verb: selfVerb,
+          }));
           continue;
         }
         if (lower === 'quit') {
@@ -144,16 +165,19 @@ export const ircClient = (opts: IrcClientOptions): Program => ({
             continue;
           }
           const reason = payload || 'leaving';
+          // The ircd disconnects on QUIT itself — no need to also emit
+          // `irc:disconnect`, which is reserved for tab-teardown callers.
           transport.send(formatLine({ command: 'QUIT', params: [reason] }));
-          ctx.bus.send('irc:disconnect', { id, reason });
           ctx.exit();
           return;
         }
         continue;
       }
 
-      transport.send(formatLine({ command: 'PRIVMSG', params: [currentChannel, trimmed] }));
-      ctx.print(formatPrivmsg(nick, trimmed, formatTimestamp(new Date())));
+      transport.send(formatLine({ command: 'PRIVMSG', params: [channel, trimmed] }));
+      ctx.print(formatPrivmsg(nick, trimmed, formatTimestamp(new Date()), {
+        color: nickColors?.[nick], verb: selfVerb,
+      }));
     }
   },
 });

@@ -1,15 +1,12 @@
 import type { ShellCommandEvent } from '../../terminal';
+import type { IrcEvents } from '../irc/events';
+import type { MissionGoal } from './mission';
+
+export type ResumeLink = { label: string; url: string };
 
 /** Event map for the demo. Passed to `createBus<HeistEvents>()` so every
  *  `bus.send` / `bus.on` payload is checked by the compiler. */
-export type HeistEvents = {
-  // IRC transport — one connection id, two directions. The server listens on
-  // `irc:c2s:${id}`, clients listen on `irc:s2c:${id}`. Payload is a raw line.
-  [key: `irc:c2s:${string}`]: string;
-  [key: `irc:s2c:${string}`]: string;
-  'irc:connect': { id: string };
-  'irc:disconnect': { id: string; reason?: string };
-
+export type HeistEvents = IrcEvents & {
   // Shell → listeners. Emitted by the terminal for every command.
   'shell:command': ShellCommandEvent;
 
@@ -17,6 +14,10 @@ export type HeistEvents = {
   'transfer:complete': { filename: string; content: string };
   'transfer:ack': { filename: string };
   'transfer:reject': { filename: string };
+
+  // GH0ST hands the post-mission payload to ChanServ once the resume is
+  // accepted — ChanServ owns the closing beats (checklist + number menu).
+  'heist:mission-complete': { links: ResumeLink[]; goals: MissionGoal[] };
 
   // Browser side effects routed through the host (App), never called from a service.
   'heist:open-link': { url: string };

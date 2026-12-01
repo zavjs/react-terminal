@@ -6,6 +6,7 @@ import { storage } from './storage';
 import { heistTree } from './heist/tree';
 import { transfer } from './heist/transfer';
 import { createGh0st } from './heist/gh0st';
+import { createChanServ } from './heist/chanserv';
 import { createIrcd } from './irc/ircd';
 import { ircClient } from './irc/client';
 import type { HeistEvents } from './heist/events';
@@ -44,17 +45,30 @@ const App = () => {
   // One bus + ircd + services per Terminal instance. All rebuilt on restart.
   const { bus, services, comms } = useMemo(() => {
     const b = createBus<HeistEvents>();
-    const ircd = createIrcd({ bus: b, name: 'ops.mainframe.net' });
+    const ircd = createIrcd({
+      bus: b,
+      name: 'ops.mainframe.net',
+      channels: {
+        '#ops': {
+          topic: 'classified operation — eyes only',
+          privileges: { GH0ST: '@', operative: '+' },
+          hidden: ['ChanServ'],
+        },
+      },
+    });
+    const chanserv = createChanServ({ ircd });
     const gh0st = createGh0st({ ircd });
     const commsProgram = ircClient({
       nick: 'operative',
       channel: '#ops',
       server: 'ops.mainframe.net',
+      host: 'mainframe',
       title: 'COMMS [#ops]',
       interruptMessage: 'cannot disconnect during active operation',
       trapQuit: true,
+      nickColors: { GH0ST: '38;2;0;255;65', operative: '33' },
     });
-    return { bus: b, services: [ircd, gh0st], comms: commsProgram };
+    return { bus: b, services: [ircd, chanserv, gh0st], comms: commsProgram };
   }, [terminalKey]);
 
   // Browser-side effects live here, not inside services.

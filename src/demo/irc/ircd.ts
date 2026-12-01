@@ -1,17 +1,26 @@
 import type { Program, Bus } from '../../terminal';
 import {
-  parseLine, formatLine, nickOf,
+  parseLine, formatLine,
   RPL_WELCOME, RPL_TOPIC, RPL_NAMREPLY, RPL_ENDOFNAMES,
 } from './protocol';
 import { createBusTransport, type IrcTransport } from './transport';
+import type { IrcEvents } from './events';
 
-type ChannelMeta = { topic?: string };
+type ChannelMeta = {
+  topic?: string;
+  /** Static channel privileges: nick → `@` (op) or `+` (voice). Used to
+   *  prefix nicks in the 353 names list — purely cosmetic. */
+  privileges?: Record<string, string>;
+  /** Nicks excluded from the 353 names list (e.g. services like ChanServ). */
+  hidden?: readonly string[];
+};
 
 export type IrcdOptions = {
-  bus: Bus;
+  bus: Bus<IrcEvents>;
   /** Server name used as prefix on server replies (e.g. `ops.mainframe.net`). */
   name?: string;
-  /** Pre-created channels and their topics. Channels auto-create on first JOIN too. */
+  /** Pre-created channels with their topic/privileges/hidden metadata.
+   *  Channels auto-create on first JOIN too, without metadata. */
   channels?: Record<string, ChannelMeta>;
 };
 
@@ -34,10 +43,7 @@ export const createIrcd = (opts: IrcdOptions): Ircd => {
     channels.set(n, { ...m, members: new Set() })
   );
   const conns = new Map<string, Connection>();
-  const byNick = new Map<string, string>(); // nick → connection id
-
-  const prefixedHost = (c: Connection) =>
-    `${c.nick ?? '?'}!${c.user ?? '?'}@${c.host}`;
+  const byNick = new Map<string, string>();
 
   const send = (c: Connection, lineObj: Parameters<typeof formatLine>[0]) => {
     c.transport.send(formatLine(lineObj));
@@ -55,6 +61,18 @@ export const createIrcd = (opts: IrcdOptions): Ircd => {
     return [...meta.members]
       .map(id => conns.get(id))
       .filter((x): x is Connection => !!x);
+  };
+
+  const namesLine = (chan: string): string => {
+    const meta = channels.get(chan);
+    if (!meta) return '';
+    const hidden = new Set(meta.hidden ?? []);
+    const withPrefix = channelMembers(chan)
+      .filter(m => m.nick && !hidden.has(m.nick))
+      .map(m => ({ nick: m.nick!, priv: meta.privileges?.[m.nick!] ?? '' }));
+    const rank = (p: string) => (p === '@' ? 0 : p === '+' ? 1 : 2);
+    withPrefix.sort((a, b) => rank(a.priv) - rank(b.priv));
+    return withPrefix.map(x => `${x.priv}${x.nick}`).join(' ');
   };
 
   const broadcastToChannel = (
@@ -95,8 +113,7 @@ export const createIrcd = (opts: IrcdOptions): Ircd => {
     });
     broadcastToChannel(chan, joinLine);
     if (meta.topic) sendNumeric(c, RPL_TOPIC, [c.nick!, chan, meta.topic]);
-    const names = channelMembers(chan).map(m => m.nick!).join(' ');
-    sendNumeric(c, RPL_NAMREPLY, [c.nick!, '=', chan, names]);
+    sendNumeric(c, RPL_NAMREPLY, [c.nick!, '=', chan, namesLine(chan)]);
     sendNumeric(c, RPL_ENDOFNAMES, [c.nick!, chan, 'End of /NAMES list']);
   };
 
@@ -128,19 +145,16 @@ export const createIrcd = (opts: IrcdOptions): Ircd => {
     targetConn?.transport.send(line);
   };
 
-  const handleQuit = (c: Connection, reason: string) => {
+  const broadcastQuit = (c: Connection, reason: string) => {
     const quitLine = formatLine({
       prefix: { nick: c.nick ?? c.id, user: c.user ?? '?', host: c.host },
       command: 'QUIT',
       params: [reason],
     });
-    const seen = new Set<string>();
     channels.forEach((meta, chan) => {
       if (!meta.members.has(c.id)) return;
       meta.members.delete(c.id);
-      channelMembers(chan).forEach(m => seen.add(m.id));
       broadcastToChannel(chan, quitLine);
-      void chan;
     });
     if (c.nick) byNick.delete(c.nick);
   };
@@ -148,7 +162,7 @@ export const createIrcd = (opts: IrcdOptions): Ircd => {
   const disconnect = (id: string, reason = 'connection closed') => {
     const c = conns.get(id);
     if (!c) return;
-    handleQuit(c, reason);
+    broadcastQuit(c, reason);
     c.unsub();
     conns.delete(id);
   };
@@ -187,7 +201,10 @@ export const createIrcd = (opts: IrcdOptions): Ircd => {
       return;
     }
     if (cmd === 'QUIT') {
-      handleQuit(c, p[0] ?? 'quit');
+      // QUIT ends the connection — broadcast, unsubscribe transport, drop the
+      // connection record. Same semantics as a real server would use on a
+      // socket close.
+      disconnect(c.id, p[0] ?? 'quit');
       return;
     }
     if (cmd === 'TOPIC') {
@@ -259,13 +276,12 @@ export const createIrcd = (opts: IrcdOptions): Ircd => {
     serverNotice,
     disconnect,
     async run(ctx) {
-      const offConnect = ctx.bus.on('irc:connect', (payload) => {
-        const id = (payload as { id?: string } | undefined)?.id;
-        if (typeof id === 'string') acceptConnection(id);
+      const typedBus = ctx.bus as Bus<IrcEvents>;
+      const offConnect = typedBus.on('irc:connect', (payload) => {
+        if (payload) acceptConnection(payload.id);
       });
-      const offDisconnect = ctx.bus.on('irc:disconnect', (payload) => {
-        const id = (payload as { id?: string; reason?: string } | undefined)?.id;
-        if (typeof id === 'string') disconnect(id, (payload as { reason?: string }).reason);
+      const offDisconnect = typedBus.on('irc:disconnect', (payload) => {
+        if (payload) disconnect(payload.id, payload.reason);
       });
       try {
         await new Promise<void>((_, reject) => {

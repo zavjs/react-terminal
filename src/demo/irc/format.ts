@@ -2,6 +2,8 @@
 
 const palette = [31, 32, 33, 34, 35, 36, 91, 92, 93, 94, 95, 96];
 
+/** Hash-derived SGR colour code, used when a nick isn't in the client's
+ *  `nickColors` map. Stable across runs for the same nick. */
 export const nickColorCode = (nick: string): number => {
   let h = 0;
   for (let i = 0; i < nick.length; i++) h = ((h * 31) + nick.charCodeAt(i)) >>> 0;
@@ -18,18 +20,42 @@ export const formatTimestamp = (d: Date): string => {
 
 const CTCP_ACTION = /^\x01ACTION (.+)\x01$/;
 
-export const formatPrivmsg = (nick: string, text: string, ts: string): string => {
-  const action = text.match(CTCP_ACTION);
-  const color = nickColorCode(nick);
-  if (action) {
-    return `${dim(ts)} \x1b[1m\x1b[${color}m* ${nick}\x1b[0m ${action[1]}`;
-  }
-  return `${dim(ts)} \x1b[1m\x1b[${color}m<${nick}>\x1b[0m ${text}`;
+const colorSgr = (nick: string, override?: string): string =>
+  override ? `\x1b[${override}m` : `\x1b[${nickColorCode(nick)}m`;
+
+export type NickLineOptions = {
+  /** SGR parameter string overriding the hash-colour (e.g. `38;2;0;255;65`). */
+  color?: string;
+  /** Rendered dim after the nick, before the text. Empty string omits it. */
+  verb?: string;
 };
 
-/** NOTICE from a nick (not a server). Rendered as inbound data with a dim prefix. */
-export const formatNoticeFromNick = (nick: string, text: string, ts: string): string =>
-  `${dim(ts)} ${dim(`<${nick}> receives:`)} ${text}`;
+export const formatPrivmsg = (
+  nick: string,
+  text: string,
+  ts: string,
+  opts: NickLineOptions = {},
+): string => {
+  const action = text.match(CTCP_ACTION);
+  const color = colorSgr(nick, opts.color);
+  if (action) {
+    return `${dim(ts)} \x1b[1m${color}* ${nick}\x1b[0m ${action[1]}`;
+  }
+  const verb = opts.verb ? ` ${dim(opts.verb)}` : '';
+  return `${dim(ts)} \x1b[1m${color}<${nick}>\x1b[0m${verb} ${text}`;
+};
+
+/** NOTICE from a nick (not a server). Default `verb` is `'receives:'`. */
+export const formatNoticeFromNick = (
+  nick: string,
+  text: string,
+  ts: string,
+  opts: NickLineOptions = {},
+): string => {
+  const color = colorSgr(nick, opts.color);
+  const verb = opts.verb === '' ? '' : ` ${dim(`${opts.verb ?? 'receives:'}`)}`;
+  return `${dim(ts)} \x1b[1m${color}<${nick}>\x1b[0m${verb} ${text}`;
+};
 
 /** NOTICE from the server (prefix without user/host). Pass-through — this
  *  lets the server owner emit pre-formatted ANSI lines (e.g. a mission bar). */
@@ -46,3 +72,9 @@ export const formatQuit = (nick: string, reason: string, ts: string): string =>
 
 export const formatChannelInfo = (text: string, ts: string): string =>
   dim(`${ts} ${text}`);
+
+/** `MODE #ops +sn` → `-!- Mode #ops [+sn] by <nick>`, dim. */
+export const formatMode = (nick: string, target: string, mode: string | undefined, ts: string): string => {
+  const inner = mode ? `[${mode}] ` : '';
+  return dim(`${ts} -!- Mode ${target} ${inner}by ${nick}`);
+};

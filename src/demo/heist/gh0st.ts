@@ -1,9 +1,9 @@
 import { nanoid } from 'nanoid';
 import type { Bus, Program } from '../../terminal';
 import { createBusTransport } from '../irc/transport';
-import { formatLine, parseLine as parseLineLocal } from '../irc/protocol';
+import { formatLine, parseLine } from '../irc/protocol';
 import { renderChecklist, type MissionGoal } from './mission';
-import type { HeistEvents } from './events';
+import type { HeistEvents, ResumeLink } from './events';
 import type { Ircd } from '../irc/ircd';
 
 // Known shell commands. When a player types one of these in IRC, GH0ST
@@ -22,8 +22,6 @@ const SHELL_SNARK: string[] = [
   "nice try. i only read ops chatter.",
   "that's for the shell, not me.",
 ];
-
-type ResumeLink = { label: string; url: string };
 
 const URL_WITH_TLD = /^[\w-]+(?:\.[\w-]+)+(?:\/\S*)?$/;
 const EMAIL = /^[\w.+-]+@[\w-]+\.[\w.-]+$/;
@@ -74,6 +72,15 @@ export type Gh0stOptions = {
   channel?: string;
 };
 
+// Fire-and-forget async schedule. ctx.sleep throws AbortError on service
+// teardown — ignore that, surface anything else so real bugs don't hide.
+const schedule = (fn: () => Promise<void>) => {
+  fn().catch(err => {
+    if (err instanceof DOMException && err.name === 'AbortError') return;
+    console.error('GH0ST:', err instanceof Error ? err.message : err);
+  });
+};
+
 export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program => ({
   name: 'GH0ST',
   async run(ctx) {
@@ -81,7 +88,7 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
 
     // --- IRC wiring --------------------------------------------------------
     const id = nanoid();
-    const transport = createBusTransport(ctx.bus, id, 'client');
+    const transport = createBusTransport(bus, id, 'client');
     bus.send('irc:connect', { id });
     transport.send(formatLine({ command: 'NICK', params: ['GH0ST'] }));
     transport.send(formatLine({ command: 'USER', params: ['GH0ST', '0', '*', 'GH0ST'] }));
@@ -92,11 +99,6 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
     const sendDoc = (text: string) =>
       transport.send(formatLine({ command: 'NOTICE', params: [channel, text] }));
     const srvNotice = (text: string) => ircd.serverNotice(channel, text);
-
-    // --- Story helpers -----------------------------------------------------
-    // Fire-and-forget async schedule. ctx.sleep throws on abort — swallow so
-    // service teardown doesn't show up as an unhandled rejection.
-    const schedule = (fn: () => Promise<void>) => { fn().catch(() => {}); };
 
     const emitChecklist = (goals: readonly MissionGoal[]) =>
       renderChecklist(goals).forEach(line => srvNotice(line));
@@ -115,7 +117,6 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
     let done = false;
     let lastActivity = Date.now();
     let idleCount = 0;
-    let resumeLinks: ResumeLink[] = [];
 
     const IDLE_NUDGES = [
       'you still there?',
@@ -197,10 +198,10 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
     });
 
     // Inbound chat from the operative: parse the raw line so we only react to
-    // PRIVMSGs targeting the channel.
+    // PRIVMSGs from other nicks targeting the channel.
     transport.onLine((raw) => {
       let msg;
-      try { msg = parseLineLocal(raw); } catch { return; }
+      try { msg = parseLine(raw); } catch { return; }
       if (msg.command !== 'PRIVMSG') return;
       const from = msg.prefix?.nick;
       if (!from || from === 'GH0ST') return;
@@ -208,31 +209,6 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
       const trimmed = text.trim();
       lastActivity = Date.now();
       idleCount = 0;
-
-      // Post-mission: digit input opens the Nth resume link; the number right
-      // after the links restarts the demo. Acks go through the ircd as server
-      // NOTICEs — GH0ST has already quit.
-      if (done && resumeLinks.length > 0 && /^[1-9]\d*$/.test(trimmed)) {
-        const n = Number(trimmed);
-        if (n >= 1 && n <= resumeLinks.length) {
-          const chosen = resumeLinks[n - 1];
-          bus.send('heist:open-link', { url: chosen.url });
-          schedule(async () => {
-            await ctx.sleep(150);
-            srvNotice(`opening ${chosen.label}...`);
-          });
-          return;
-        }
-        if (n === resumeLinks.length + 1) {
-          schedule(async () => {
-            await ctx.sleep(150);
-            srvNotice('restarting operation...');
-            await ctx.sleep(550);
-            bus.send('heist:restart');
-          });
-          return;
-        }
-      }
 
       if (done) return;
 
@@ -277,14 +253,14 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
 
       bus.send('transfer:ack', { filename });
       done = true;
-      resumeLinks = buildResumeLinks(content);
+      const links = buildResumeLinks(content);
       schedule(async () => {
         say('received. parsing...');
         await ctx.sleep(1200);
         sendDoc('---');
         const lines = content.split('\n');
         for (let i = 0; i < lines.length; i++) {
-          sendDoc(lines[i] ? styleResumeLine(lines[i], resumeLinks) : ' ');
+          sendDoc(lines[i] ? styleResumeLine(lines[i], links) : ' ');
           await ctx.sleep(80);
         }
         await ctx.sleep(200);
@@ -295,31 +271,21 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
         await ctx.sleep(1200);
         say('burning this channel. stay sharp.');
         await ctx.sleep(1200);
+
+        // Build the final goal state and hand it off to ChanServ; the server
+        // bot owns the closing beats (`-sn` mode, "channel archived", final
+        // checklist, number menu) because GH0ST is about to disconnect.
+        const finalGoals: MissionGoal[] = goals.map((g, i) => ({
+          ...g,
+          skipped: i < 2 && !g.done ? true : g.skipped,
+          visible: true,
+          done: i === 2 ? true : g.done,
+        }));
+        bus.send('heist:mission-complete', { links, goals: finalGoals });
+
+        // QUIT ends the connection on the ircd — no separate `irc:disconnect`
+        // needed.
         transport.send(formatLine({ command: 'QUIT', params: ['clean exit'] }));
-        bus.send('irc:disconnect', { id, reason: 'clean exit' });
-
-        // Final checklist lands after GH0ST departs — any earlier step the
-        // player bypassed gets the "skipped" marker, and all three are
-        // revealed so the final tally is complete.
-        goals.forEach((g, i) => {
-          if (i < 2 && !g.done) g.skipped = true;
-          g.visible = true;
-        });
-        goals[2].done = true;
-        await ctx.sleep(600);
-        emitChecklist(goals);
-
-        // The menu comes from ops/mainframe, not GH0ST — show it just after
-        // the final checklist settles.
-        if (resumeLinks.length > 0) {
-          await ctx.sleep(600);
-          const openEntries = resumeLinks
-            .map((l, i) => `\x1b[94m${i + 1}\x1b[0m ${l.label.toLowerCase()}`)
-            .join(', ');
-          const restartEntry = `\x1b[94m${resumeLinks.length + 1}\x1b[0m restart game`;
-          srvNotice('');
-          srvNotice(`reply with a number to open — ${openEntries}. ${restartEntry}.`);
-        }
       });
     });
 

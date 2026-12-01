@@ -3,6 +3,7 @@ import { createBus } from '../../terminal';
 import { createIrcd, type Ircd } from './ircd';
 import { createBusTransport, type IrcTransport } from './transport';
 import { parseLine } from './protocol';
+import type { IrcEvents } from './events';
 
 type Client = {
   id: string;
@@ -19,9 +20,9 @@ const makeClient = (bus: ReturnType<typeof createBus>, id: string): Client => {
   return { id, transport, inbox, raw };
 };
 
-const bootIrcd = async (): Promise<{ bus: ReturnType<typeof createBus>; ircd: Ircd; abort: () => void }> => {
-  const bus = createBus();
-  const ircd = createIrcd({ bus, name: 'ops.mainframe.net' }) as Ircd;
+const bootIrcd = async (opts: { channels?: Parameters<typeof createIrcd>[0]['channels'] } = {}): Promise<{ bus: ReturnType<typeof createBus<IrcEvents>>; ircd: Ircd; abort: () => void }> => {
+  const bus = createBus<IrcEvents>();
+  const ircd = createIrcd({ bus, name: 'ops.mainframe.net', channels: opts.channels });
   const ac = new AbortController();
   // Lightweight service ctx — we only need bus + signal for ircd.
   ircd.run({
@@ -103,6 +104,58 @@ describe('ircd routing', () => {
     expect(names?.params[2]).toBe('#ops');
     expect(names?.params[3]).toContain('alice');
     expect(end?.params[1]).toBe('#ops');
+
+    abort();
+  });
+
+  it('QUIT ends the connection — further PRIVMSGs from that id reach nobody', async () => {
+    const { bus, ircd, abort } = await bootIrcd();
+    const alice = makeClient(bus, 'alice');
+    const bob = makeClient(bus, 'bob');
+    register(ircd, alice, 'alice');
+    register(ircd, bob, 'bob');
+    alice.transport.send('JOIN #ops');
+    bob.transport.send('JOIN #ops');
+
+    bob.transport.send('QUIT :bye');
+    const bobsInboxLen = bob.inbox.length;
+
+    alice.transport.send('PRIVMSG #ops :still here?');
+    expect(bob.inbox.length).toBe(bobsInboxLen);
+
+    // And bob trying to speak now routes nowhere — alice doesn't hear it.
+    const aliceLen = alice.inbox.length;
+    bob.transport.send('PRIVMSG #ops :hello?');
+    expect(alice.inbox.length).toBe(aliceLen);
+
+    abort();
+  });
+
+  it('353 prefixes nicks with @/+ (privileges), hides `hidden` nicks, sorts @ then + then rest', async () => {
+    const { bus, ircd, abort } = await bootIrcd({
+      channels: {
+        '#ops': {
+          topic: 'classified operation — eyes only',
+          privileges: { GH0ST: '@', operative: '+' },
+          hidden: ['ChanServ'],
+        },
+      },
+    });
+    const chanserv = makeClient(bus, 'chanserv');
+    const gh0st = makeClient(bus, 'gh0st');
+    const operative = makeClient(bus, 'operative');
+    register(ircd, chanserv, 'ChanServ');
+    register(ircd, gh0st, 'GH0ST');
+    register(ircd, operative, 'operative');
+    chanserv.transport.send('JOIN #ops');
+    gh0st.transport.send('JOIN #ops');
+    operative.transport.send('JOIN #ops');
+
+    const names = operative.inbox.find(m => m.command === '353');
+    expect(names?.params[3]).toBe('@GH0ST +operative');
+
+    const topic = operative.inbox.find(m => m.command === '332');
+    expect(topic?.params[2]).toBe('classified operation — eyes only');
 
     abort();
   });
