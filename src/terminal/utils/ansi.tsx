@@ -17,7 +17,7 @@ export type AnsiStyle = {
   color?: string;
   backgroundColor?: string;
   fontWeight?: 'bold';
-  textDecoration?: 'underline';
+  textDecoration?: 'underline' | 'line-through';
   opacity?: number;
 };
 
@@ -32,6 +32,7 @@ function applyParams(params: number[], style: AnsiStyle): AnsiStyle {
     else if (p === 1) next.fontWeight = 'bold';
     else if (p === 2) next.opacity = 0.5;
     else if (p === 4) next.textDecoration = 'underline';
+    else if (p === 9) next.textDecoration = 'line-through';
     else if (FG[p] !== undefined) next.color = FG[p];
     else if (BG[p] !== undefined) next.backgroundColor = BG[p];
     else if (p === 38 && params[i + 1] === 2) {

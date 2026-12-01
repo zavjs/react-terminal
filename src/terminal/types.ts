@@ -137,4 +137,7 @@ export type TerminalProps = {
   profile?: TerminalProfile;
   onProfileChange?: (profile: TerminalProfile) => void;
   bus?: Bus;
+  /** Shell login banner (message of the day). Printed once per shell session; may contain ANSI.
+   *  `false` disables it. Default: the current "Last Login … / Press `help` …" lines. */
+  motd?: string | false | ((info: { lastLogin: string }) => string);
 };
