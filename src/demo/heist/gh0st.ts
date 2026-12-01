@@ -3,68 +3,24 @@ import type { Bus, Program } from '../../terminal';
 import { createBusTransport } from '../irc/transport';
 import { formatLine, parseLine } from '../irc/protocol';
 import { renderChecklist, type MissionGoal } from './mission';
-import type { HeistEvents, ResumeLink } from './events';
+import type { HeistEvents } from './events';
 import type { Ircd } from '../irc/ircd';
+import { RESUME_MD, renderResumeLines, resumeLinks } from './resume';
 
-// Known shell commands. When a player types one of these in IRC, GH0ST
-// snarks instead of silently ignoring — makes it clear the shell lives
-// in the other tab.
+// Known shell commands typed in the chat — GH0ST snarks about the wrong tab.
 const SHELL_COMMANDS = new Set([
   'ls', 'cd', 'cat', 'pwd', 'clear', 'echo', 'history',
   'cp', 'mv', 'rm', 'mkdir', 'touch', 'grep', 'transfer',
 ]);
 
 const SHELL_SNARK: string[] = [
-  "this isn't a shell. type commands in the \x1b[36mshell\x1b[0m tab.",
-  "wrong window. shell's one tab over.",
+  "this isn't a shell. type commands in the \x1b[36moperative@mainframe\x1b[0m tab.",
+  "wrong window. the other tab.",
   "i don't execute commands. the shell does.",
-  "amateur. use the \x1b[36mshell\x1b[0m tab.",
+  "amateur. use the \x1b[36moperative@mainframe\x1b[0m tab.",
   "nice try. i only read ops chatter.",
   "that's for the shell, not me.",
 ];
-
-const URL_WITH_TLD = /^[\w-]+(?:\.[\w-]+)+(?:\/\S*)?$/;
-const EMAIL = /^[\w.+-]+@[\w-]+\.[\w.-]+$/;
-
-const buildResumeLinks = (content: string): ResumeLink[] => {
-  const links: ResumeLink[] = [];
-  content.split('\n').forEach(line => {
-    const kv = line.match(/^([\w ]+):(\s+)(.+)$/);
-    if (!kv) return;
-    const label = kv[1].trim();
-    const value = kv[3].trim();
-    if (/^https?:\/\//i.test(value)) links.push({ label, url: value });
-    else if (EMAIL.test(value)) links.push({ label, url: `mailto:${value}` });
-    else if (URL_WITH_TLD.test(value)) links.push({ label, url: `https://${value}` });
-  });
-  return links;
-};
-
-const styleResumeLine = (line: string, links: ResumeLink[]): string => {
-  if (line.startsWith('# ')) {
-    return `\x1b[1m\x1b[44m\x1b[97m  ${line.slice(2)}  \x1b[0m`;
-  }
-  if (line.startsWith('## ')) {
-    return `\x1b[1m\x1b[36m${line}\x1b[0m`;
-  }
-  if (line.trim() === '---') {
-    return `\x1b[2m\x1b[90m${line}\x1b[0m`;
-  }
-  const kv = line.match(/^([\w ]+):(\s+)(.+)$/);
-  if (kv) {
-    const [, key, spaces, value] = kv;
-    const trimmed = value.trim();
-    const labelKey = key.trim();
-    const linkIdx = links.findIndex(l => l.label === labelKey);
-    const isLinkable =
-      /^https?:\/\//i.test(trimmed) || EMAIL.test(trimmed) || URL_WITH_TLD.test(trimmed);
-    const styledValue = isLinkable && linkIdx >= 0
-      ? `\x1b[94m${value}\x1b[0m \x1b[2m(${linkIdx + 1})\x1b[0m`
-      : value;
-    return `\x1b[1m\x1b[33m${key}:\x1b[0m${spaces}${styledValue}`;
-  }
-  return line;
-};
 
 export type Gh0stOptions = {
   ircd: Ircd;
@@ -73,7 +29,7 @@ export type Gh0stOptions = {
 };
 
 // Fire-and-forget async schedule. ctx.sleep throws AbortError on service
-// teardown — ignore that, surface anything else so real bugs don't hide.
+// teardown; everything else surfaces so real bugs don't hide.
 const schedule = (fn: () => Promise<void>) => {
   fn().catch(err => {
     if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -120,7 +76,7 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
 
     const IDLE_NUDGES = [
       'you still there?',
-      'tick. tock.',
+      'stuck? cat resume.md skips straight to the payload.',
       "i don't have all night.",
       'move.',
     ];
@@ -157,8 +113,7 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
 
       if (command === 'cat' && target.endsWith('mission.txt') && !goals[1].done) {
         // Player may have jumped here without ls. Flag step 1 as skipped so
-        // it still renders, and force step 2 visible (otherwise the
-        // just-completed step gets filtered out by the visibility gate).
+        // it still renders, and force step 2 visible.
         if (!goals[0].done) goals[0].skipped = true;
         goals[1].done = true;
         goals[1].skipped = false;
@@ -183,7 +138,7 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
           resumeSeen = true;
           schedule(async () => {
             await ctx.sleep(500);
-            say("that's it. that's the payload.");
+            say("THAT'S IT!! that's the payload.");
             await ctx.sleep(800);
             say('send it now.  \x1b[35mtransfer resume.md GH0ST\x1b[0m');
           });
@@ -197,8 +152,7 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
       }
     });
 
-    // Inbound chat from the operative: parse the raw line so we only react to
-    // PRIVMSGs from other nicks targeting the channel.
+    // Inbound chat from other nicks.
     transport.onLine((raw) => {
       let msg;
       try { msg = parseLine(raw); } catch { return; }
@@ -225,7 +179,7 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
       } else if (HELP_RE.test(trimmed)) {
         schedule(async () => {
           await ctx.sleep(300);
-          say('go to the \x1b[36mshell\x1b[0m tab. get instructions with \x1b[33mcat mission.txt\x1b[0m.');
+          say('go to the \x1b[36moperative@mainframe\x1b[0m tab. get instructions with \x1b[33mcat mission.txt\x1b[0m.');
         });
       } else if (DONE_RE.test(trimmed) && !resumeSeen) {
         schedule(async () => { await ctx.sleep(300); say("you're not done. find the profile first."); });
@@ -234,11 +188,10 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
 
     bus.on('transfer:complete', (payload) => {
       if (done || !payload) return;
-      const { filename, content } = payload;
+      const { filename } = payload;
 
       // Any filename ending in `resume.md` is accepted. Anything else is
-      // acknowledged through the same "parsing" beat then rejected — the
-      // player keeps control and can retry.
+      // acknowledged through the same "parsing" beat then rejected.
       if (!filename.endsWith('resume.md')) {
         bus.send('transfer:reject', { filename });
         schedule(async () => {
@@ -253,14 +206,14 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
 
       bus.send('transfer:ack', { filename });
       done = true;
-      const links = buildResumeLinks(content);
+      const links = resumeLinks(RESUME_MD);
+      const lines = renderResumeLines(RESUME_MD);
       schedule(async () => {
         say('received. parsing...');
         await ctx.sleep(1200);
         sendDoc('---');
-        const lines = content.split('\n');
-        for (let i = 0; i < lines.length; i++) {
-          sendDoc(lines[i] ? styleResumeLine(lines[i], links) : ' ');
+        for (const line of lines) {
+          sendDoc(line !== '' ? line : ' ');
           await ctx.sleep(80);
         }
         await ctx.sleep(200);
@@ -272,9 +225,7 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
         say('burning this channel. stay sharp.');
         await ctx.sleep(1200);
 
-        // Build the final goal state and hand it off to ChanServ; the server
-        // bot owns the closing beats (`-sn` mode, "channel archived", final
-        // checklist, number menu) because GH0ST is about to disconnect.
+        // Final goal state handed off to ChanServ; GH0ST is about to quit.
         const finalGoals: MissionGoal[] = goals.map((g, i) => ({
           ...g,
           skipped: i < 2 && !g.done ? true : g.skipped,
@@ -283,8 +234,6 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
         }));
         bus.send('heist:mission-complete', { links, goals: finalGoals });
 
-        // QUIT ends the connection on the ircd — no separate `irc:disconnect`
-        // needed.
         transport.send(formatLine({ command: 'QUIT', params: ['clean exit'] }));
       });
     });
@@ -295,7 +244,7 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
     await ctx.sleep(1200);
     say("target's profile is on this machine. find it, send it to me via the \x1b[35mtransfer\x1b[0m command.");
     await ctx.sleep(900);
-    say('\x1b[36mshell\x1b[0m tab is right there — next to this one. start with \x1b[33mls\x1b[0m.');
+    say('the \x1b[36moperative@mainframe\x1b[0m tab is right next to this one. start with \x1b[33mls\x1b[0m.');
     await ctx.sleep(600);
     emitChecklist(goals);
 

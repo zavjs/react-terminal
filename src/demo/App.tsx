@@ -11,6 +11,10 @@ import { createIrcd } from './irc/ircd';
 import { ircClient } from './irc/client';
 import type { HeistEvents } from './heist/events';
 
+const COMMS_TITLE = 'irc #ops';
+const SHELL_TITLE = 'operative@mainframe';
+const MOBILE_FONT_SIZE = 15;
+
 const getKey = (profile: TerminalProfile): string =>
   Object.keys(profiles).find(k => profiles[k].name === profile.name) ?? defaultProfileKey;
 
@@ -29,6 +33,19 @@ const setKeyInUrl = (key: string) => {
   const url = new URL(window.location.href);
   url.searchParams.set('profile', key);
   window.history.replaceState(null, '', url.toString());
+};
+
+const useNarrowViewport = (): boolean => {
+  const [narrow, setNarrow] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 700px)');
+    const onChange = (e: MediaQueryListEvent) => setNarrow(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return narrow;
 };
 
 const App = () => {
@@ -50,7 +67,7 @@ const App = () => {
       name: 'ops.mainframe.net',
       channels: {
         '#ops': {
-          topic: 'classified operation — eyes only',
+          topic: 'classified operation – eyes only',
           privileges: { GH0ST: '@', operative: '+' },
           hidden: ['ChanServ'],
         },
@@ -63,7 +80,7 @@ const App = () => {
       channel: '#ops',
       server: 'ops.mainframe.net',
       host: 'mainframe',
-      title: 'COMMS [#ops]',
+      title: COMMS_TITLE,
       interruptMessage: 'cannot disconnect during active operation',
       trapQuit: true,
       nickColors: { GH0ST: '38;2;0;255;65', operative: '33' },
@@ -92,6 +109,11 @@ const App = () => {
     setProfile(p);
   };
 
+  const narrow = useNarrowViewport();
+  const activeProfile = narrow
+    ? { ...profile, text: { ...profile.text, font: { ...profile.text.font, size: MOBILE_FONT_SIZE } } }
+    : profile;
+
   return (
     <div className="app">
       <Terminal
@@ -99,15 +121,15 @@ const App = () => {
         username="operative"
         machineName="mainframe"
         profiles={allProfiles}
-        profile={profile}
+        profile={activeProfile}
         onProfileChange={handleProfileChange}
         initialTree={heistTree}
         commands={[transfer]}
         services={services}
         bus={bus}
         tabs={[
-          { label: 'COMMS', key: 'comms', program: comms },
-          { label: 'shell', key: 'shell' },
+          { label: COMMS_TITLE, key: 'comms', program: comms },
+          { label: SHELL_TITLE, key: 'shell' },
         ]}
         initialLayout={{ direction: 'row', panes: ['comms', 'shell'], ratio: 0.5 }}
       />

@@ -1,4 +1,7 @@
 import type { Tree } from '../../terminal';
+import { RESUME_MD, renderResumeLines } from './resume';
+
+const RESUME_CONTENT = renderResumeLines(RESUME_MD).join('\n');
 
 export const heistTree: Tree = {
   README: {
@@ -15,7 +18,7 @@ Skip the game:
   },
   'mission.txt': {
     type: 'file',
-    content: `\x1b[1m\x1b[44m\x1b[97m  BRIEFING — EYES ONLY  \x1b[0m
+    content: `\x1b[1m\x1b[44m\x1b[97m  BRIEFING – EYES ONLY  \x1b[0m
 \x1b[2m\x1b[90m=====================\x1b[0m
 
 \x1b[1m\x1b[33mTarget:\x1b[0m    a dossier of the subject's career.
@@ -27,7 +30,7 @@ Skip the game:
   My second's what you get when you add up a tally,
   My third you'll find twice in "elite."
 
-\x1b[2m\x1b[90m─── GH0ST is waiting on COMMS. Move. ───\x1b[0m`,
+\x1b[2m\x1b[90m─── GH0ST is waiting on the irc #ops tab. Move. ───\x1b[0m`,
   },
   intel: {
     type: 'dir',
@@ -47,34 +50,16 @@ Once located, transmit immediately:
       },
       'intercept.log': {
         type: 'file',
-        content: `[2026-11-01 03:12] signal intercepted — partial decode follows
+        content: `[2026-11-01 03:12] signal intercepted – partial decode follows
 [2026-11-01 03:12] ...typescript react node...
 [2026-11-01 03:12] ...senior engineer...
 [2026-11-01 03:13] ...github.com/zavjs...
-[2026-11-01 03:13] transmission cut — full payload at ~/resume.md`,
+[2026-11-01 03:13] transmission cut – full payload at ~/resume.md`,
       },
     },
   },
   'resume.md': {
     type: 'file',
-    content: `# Henri Zavareze
-## Software Engineer
-
-Full-stack engineer with a focus on developer experience,
-type systems, and clean architecture.
-
----
-
-Skills:    TypeScript · React · Node.js · Go
-Interests: compilers, terminal UIs, distributed systems
-
-GitHub:    github.com/zavjs
-LinkedIn:  linkedin.com/in/henrizav/
-Email:     henri.zavareze@gmail.com
-
----
-
-Available for senior / staff engineering roles.
-`,
+    content: RESUME_CONTENT,
   },
 };

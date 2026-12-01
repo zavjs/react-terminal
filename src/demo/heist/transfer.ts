@@ -7,7 +7,7 @@ const ACK_WAIT_MS = 5000;
 
 export const transfer: Command = {
   name: 'transfer',
-  description: 'transfer <file> <target>  —  transmit a file to an operative',
+  description: 'transfer <file> <target>  –  transmit a file to an operative',
   execute(argv, { tree, cwd }) {
     const [file, target] = argv;
     if (!file || !target) return { error: 'usage: transfer <file> <target>' };

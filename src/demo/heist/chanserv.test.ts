@@ -117,7 +117,7 @@ describe('ChanServ', () => {
     // Server NOTICE menu arrived.
     const menu = op.inbox.find(m =>
       m.command === 'NOTICE' &&
-      (m.params[1] ?? '').startsWith('reply with a number to open')
+      (m.params[1] ?? '').startsWith('tap links above, or reply with a number')
     );
     expect(menu?.prefix?.nick).toBe('ops.mainframe.net');
 

@@ -58,12 +58,11 @@ export const createChanServ = ({
     let archived = false;
 
     const postMenu = (links: ResumeLink[]) => {
-      const openEntries = links
-        .map((l, i) => `\x1b[94m${i + 1}\x1b[0m ${l.label.toLowerCase()}`)
-        .join(', ');
-      const restartEntry = `\x1b[94m${links.length + 1}\x1b[0m restart game`;
+      const dimDot = '\x1b[2m\x1b[90m·\x1b[0m';
+      const entries = links.map((l, i) => `\x1b[94m${i + 1}\x1b[0m ${l.label.toLowerCase()}`);
+      entries.push(`\x1b[94m${links.length + 1}\x1b[0m restart`);
       srvNotice('');
-      srvNotice(`reply with a number to open — ${openEntries}. ${restartEntry}.`);
+      srvNotice(`tap links above, or reply with a number: ${entries.join(` ${dimDot} `)}`);
       menuPosted = true;
     };
 

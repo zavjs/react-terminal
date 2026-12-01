@@ -96,4 +96,27 @@ describe('parseAnsi', () => {
       { text: 'text', style: { fontWeight: 'bold', color: '#cc0000' } },
     ]);
   });
+
+  it('recognises an OSC 8 open+close pair terminated by BEL', () => {
+    const segs = parseAnsi('before \x1b]8;;https://example.com\x07example\x1b]8;;\x07 after');
+    expect(segs).toEqual([
+      { text: 'before ', style: {}, link: undefined },
+      { text: 'example', style: {}, link: 'https://example.com' },
+      { text: ' after', style: {}, link: undefined },
+    ]);
+  });
+
+  it('recognises an OSC 8 open+close pair terminated by ST (ESC \\\\)', () => {
+    const segs = parseAnsi('\x1b]8;;https://example.com\x1b\\example\x1b]8;;\x1b\\');
+    expect(segs).toEqual([
+      { text: 'example', style: {}, link: 'https://example.com' },
+    ]);
+  });
+
+  it('keeps SGR styling inside a hyperlinked run', () => {
+    const segs = parseAnsi('\x1b]8;;https://example.com\x07\x1b[31mred link\x1b[0m\x1b]8;;\x07');
+    expect(segs).toEqual([
+      { text: 'red link', style: { color: '#cc0000' }, link: 'https://example.com' },
+    ]);
+  });
 });

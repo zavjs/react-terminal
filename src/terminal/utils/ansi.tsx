@@ -1,5 +1,6 @@
 import { createElement } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode, MouseEvent } from 'react';
+import styles from '../Terminal.module.css';
 
 const FG: Record<number, string> = {
   30: '#2d2d2d', 31: '#cc0000', 32: '#4e9a06', 33: '#c4a000',
@@ -21,7 +22,14 @@ export type AnsiStyle = {
   opacity?: number;
 };
 
-export type AnsiSegment = { text: string; style: AnsiStyle };
+export type AnsiSegment = { text: string; style: AnsiStyle; link?: string };
+
+/** URL schemes that `ansiToSpans` will turn into clickable anchors. Anything
+ *  else (including `javascript:` and `data:`) renders as plain text, so an
+ *  untrusted program can't exfiltrate data by hyperlinking. */
+const SAFE_SCHEME = /^(https?:|mailto:)/i;
+
+const isSafeUrl = (url: string): boolean => SAFE_SCHEME.test(url);
 
 function applyParams(params: number[], style: AnsiStyle): AnsiStyle {
   const next = { ...style };
@@ -50,41 +58,97 @@ function applyParams(params: number[], style: AnsiStyle): AnsiStyle {
 export function parseAnsi(text: string): AnsiSegment[] {
   if (!text.includes('\x1b')) return [{ text, style: {} }];
 
-  // CSI = ESC '[' then parameter bytes (0x30–0x3F) then one final byte (0x40–0x7E).
-  // SGR (final 'm') updates style; any other final byte is silently skipped so
-  // raw escape codes never leak into rendered output.
-  const re = /\x1b\[([0-?]*)([@-~])/g;
   const segments: AnsiSegment[] = [];
   let style: AnsiStyle = {};
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
+  let link: string | undefined;
+  let i = 0;
+  const flush = (end: number, start: number) => {
+    const chunk = text.slice(start, end);
+    if (chunk) segments.push({ text: chunk, style: { ...style }, link });
+  };
+  let chunkStart = 0;
 
-  while ((match = re.exec(text)) !== null) {
-    const chunk = text.slice(lastIndex, match.index);
-    if (chunk) segments.push({ text: chunk, style: { ...style } });
-    if (match[2] === 'm') {
-      const paramStr = match[1];
-      const params = paramStr ? paramStr.split(';').map(Number) : [0];
-      style = applyParams(params, style);
+  while (i < text.length) {
+    const c = text[i];
+    if (c !== '\x1b') { i++; continue; }
+
+    if (text[i + 1] === '[') {
+      // CSI
+      const rest = text.slice(i);
+      const m = /^\x1b\[([0-?]*)([@-~])/.exec(rest);
+      if (!m) { i++; continue; }
+      flush(i, chunkStart);
+      if (m[2] === 'm') {
+        const paramStr = m[1];
+        const params = paramStr ? paramStr.split(';').map(Number) : [0];
+        style = applyParams(params, style);
+      }
+      i += m[0].length;
+      chunkStart = i;
+      continue;
     }
-    // else: non-SGR CSI, skip silently
-    lastIndex = match.index + match[0].length;
+
+    if (text[i + 1] === ']') {
+      // OSC — payload (BEL | ESC '\')
+      let end = -1;
+      let termLen = 0;
+      for (let j = i + 2; j < text.length; j++) {
+        if (text[j] === '\x07') { end = j; termLen = 1; break; }
+        if (text[j] === '\x1b' && text[j + 1] === '\\') { end = j; termLen = 2; break; }
+      }
+      if (end === -1) { i++; continue; }
+      flush(i, chunkStart);
+      const payload = text.slice(i + 2, end);
+      if (payload.startsWith('8;')) {
+        const rest = payload.slice(2);
+        const semi = rest.indexOf(';');
+        if (semi !== -1) {
+          const url = rest.slice(semi + 1);
+          link = url === '' ? undefined : url;
+        }
+      }
+      i = end + termLen;
+      chunkStart = i;
+      continue;
+    }
+
+    // unknown ESC escape — skip the ESC alone
+    i++;
   }
 
-  const remaining = text.slice(lastIndex);
-  if (remaining) segments.push({ text: remaining, style: { ...style } });
-
+  flush(text.length, chunkStart);
   return segments;
 }
+
+const stop = (e: MouseEvent) => { e.stopPropagation(); };
+
+const LINK_ARROW = '↗'; // ↗
 
 export function ansiToSpans(text: string): ReactNode {
   const segments = parseAnsi(text);
 
-  if (segments.length === 1 && Object.keys(segments[0].style).length === 0) {
+  if (segments.length === 1 && !segments[0].link && Object.keys(segments[0].style).length === 0) {
     return segments[0].text;
   }
 
-  return segments.map((seg, i) =>
-    createElement('span', { key: i, style: seg.style as CSSProperties }, seg.text)
-  );
+  return segments.map((seg, i) => {
+    if (seg.link && isSafeUrl(seg.link)) {
+      return createElement(
+        'a',
+        {
+          key: i,
+          href: seg.link,
+          className: styles.link,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          onClick: stop,
+          onMouseDown: stop,
+          style: seg.style as CSSProperties,
+        },
+        seg.text,
+        createElement('span', { key: 'arrow', className: styles.linkArrow, 'aria-hidden': true }, LINK_ARROW),
+      );
+    }
+    return createElement('span', { key: i, style: seg.style as CSSProperties }, seg.text);
+  });
 }
