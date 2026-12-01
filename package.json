@@ -16,6 +16,27 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zavjs/react-terminal.git"
+  },
+  "homepage": "https://github.com/zavjs/react-terminal#readme",
+  "bugs": {
+    "url": "https://github.com/zavjs/react-terminal/issues"
+  },
+  "license": "MIT",
+  "keywords": [
+    "react",
+    "terminal",
+    "ansi",
+    "shell",
+    "tty",
+    "cli",
+    "osc8"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -44,5 +65,9 @@
     "vite": "^5.0.0",
     "vite-plugin-dts": "^3.0.0",
     "vitest": "^1.0.0"
-  }
+  },
+  "directories": {
+    "doc": "docs"
+  },
+  "author": "Henri Zavareze"
 }
