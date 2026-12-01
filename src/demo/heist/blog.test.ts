@@ -5,6 +5,7 @@ import {
   populateBlogContents,
   blogContents,
   fetchPosts,
+  linkifyBody,
   type BlogPost,
 } from './blog';
 import { isDir } from '../../terminal';
@@ -21,20 +22,42 @@ const post = (overrides: Partial<BlogPost> = {}): BlogPost => ({
 const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
 
 describe('renderPostForTerminal', () => {
-  it('prefixes the body with a title banner, date and description, then separator', () => {
+  it('prefixes the body with a title banner, date, permalink and description, then separator', () => {
     const out = renderPostForTerminal(post());
     const plain = stripAnsi(out);
     expect(plain).toContain('  Hello World  ');
     expect(plain).toContain('2026-01-01');
+    expect(plain).toContain('read on the site');
     expect(plain).toContain('A first post.');
     expect(plain).toContain('─────');
     expect(plain).toContain('Body goes here.');
   });
 
+  it('wraps the "read on the site" link as OSC 8 pointing at the slug permalink', () => {
+    const out = renderPostForTerminal(post());
+    expect(out).toContain('\x1b]8;;https://zavjs.github.io/hello-world/\x07read on the site\x1b]8;;\x07');
+  });
+
+  it('appends the same permalink at the footer (visible after scrolling past the body)', () => {
+    const out = renderPostForTerminal(post());
+    const matches = out.match(/\x1b\]8;;https:\/\/zavjs\.github\.io\/hello-world\/\x07read on the site\x1b\]8;;\x07/g) ?? [];
+    expect(matches.length).toBe(2);
+    // The footer link lives after the body text, below a dim separator.
+    const bodyIdx = out.indexOf('Body goes here.');
+    const secondLinkIdx = out.lastIndexOf('\x1b]8;;https://zavjs.github.io/hello-world/\x07');
+    expect(secondLinkIdx).toBeGreaterThan(bodyIdx);
+  });
+
+  it('still shows the permalink when the body is empty', () => {
+    const out = renderPostForTerminal(post({ body: '' }));
+    expect(out).toContain('read on the site');
+    expect(out).toContain('\x1b]8;;https://zavjs.github.io/hello-world/\x07');
+  });
+
   it('omits the description line when empty', () => {
     const out = renderPostForTerminal(post({ description: '' }));
     const plain = stripAnsi(out);
-    expect(plain.split('\n').slice(0, 3).join('\n')).not.toContain('A first post.');
+    expect(plain).not.toContain('A first post.');
   });
 });
 
@@ -75,6 +98,45 @@ describe('populateBlogContents (shared reference mutation)', () => {
     populateBlogContents([post()]);
     populateBlogContents([]);
     expect(Object.keys(blogContents)).toEqual([]);
+  });
+});
+
+describe('linkifyBody', () => {
+  it('rewrites a markdown link into an OSC 8 wrapper, keeping the display text', () => {
+    const out = linkifyBody('see the [repo](https://example.com/repo) for details');
+    expect(out).toContain('\x1b]8;;https://example.com/repo\x07repo\x1b]8;;\x07');
+    expect(out).not.toContain('](https://example.com/repo)');
+  });
+
+  it('wraps bare https URLs', () => {
+    const out = linkifyBody('visit https://example.com for more');
+    expect(out).toContain('\x1b]8;;https://example.com\x07https://example.com\x1b]8;;\x07');
+  });
+
+  it('strips trailing punctuation from the URL but keeps it in the output', () => {
+    const out = linkifyBody('see https://example.com/foo.');
+    expect(out).toContain('\x1b]8;;https://example.com/foo\x07https://example.com/foo\x1b]8;;\x07.');
+  });
+
+  it('does not double-wrap a URL that already came from a markdown link', () => {
+    const out = linkifyBody('open [example](https://example.com)');
+    // The inner URL after a markdown link must not get its own OSC 8 wrapper.
+    const matches = out.match(/\x1b\]8;;https:\/\/example\.com\x07/g) ?? [];
+    expect(matches.length).toBe(1);
+  });
+
+  it('leaves unsafe schemes alone', () => {
+    const out = linkifyBody('click [here](javascript:alert(1))');
+    expect(out).toBe('click [here](javascript:alert(1))');
+  });
+
+  it('`cat <slug>.md` output surfaces markdown links as OSC 8', () => {
+    const post: BlogPost = {
+      slug: 'x', title: 'X', description: '', pubDate: '2026-01-01T00:00:00.000Z',
+      body: 'see the [source](https://example.com/src).',
+    };
+    expect(renderPostForTerminal(post))
+      .toContain('\x1b]8;;https://example.com/src\x07source\x1b]8;;\x07');
   });
 });
 
