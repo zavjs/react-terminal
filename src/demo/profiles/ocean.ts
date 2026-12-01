@@ -7,7 +7,7 @@ const ocean: TerminalProfile = {
     foreground: '#a8d8ea',
     font: {
       family: "Menlo, Monaco, 'Courier New', monospace",
-      size: 18,
+      size: 16,
     },
     cursorStyle: 'vertical-bar',
   },

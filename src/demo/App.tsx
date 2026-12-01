@@ -13,7 +13,6 @@ import type { HeistEvents } from './heist/events';
 
 const COMMS_TITLE = 'irc #ops';
 const SHELL_TITLE = 'operative@mainframe';
-const MOBILE_FONT_SIZE = 15;
 
 const getKey = (profile: TerminalProfile): string =>
   Object.keys(profiles).find(k => profiles[k].name === profile.name) ?? defaultProfileKey;
@@ -33,19 +32,6 @@ const setKeyInUrl = (key: string) => {
   const url = new URL(window.location.href);
   url.searchParams.set('profile', key);
   window.history.replaceState(null, '', url.toString());
-};
-
-const useNarrowViewport = (): boolean => {
-  const [narrow, setNarrow] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches
-  );
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 700px)');
-    const onChange = (e: MediaQueryListEvent) => setNarrow(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return narrow;
 };
 
 const App = () => {
@@ -109,11 +95,6 @@ const App = () => {
     setProfile(p);
   };
 
-  const narrow = useNarrowViewport();
-  const activeProfile = narrow
-    ? { ...profile, text: { ...profile.text, font: { ...profile.text.font, size: MOBILE_FONT_SIZE } } }
-    : profile;
-
   return (
     <div className="app">
       <Terminal
@@ -121,7 +102,7 @@ const App = () => {
         username="operative"
         machineName="mainframe"
         profiles={allProfiles}
-        profile={activeProfile}
+        profile={profile}
         onProfileChange={handleProfileChange}
         initialTree={heistTree}
         commands={[transfer]}

@@ -7,7 +7,7 @@ const matrix: TerminalProfile = {
     foreground: '#4e9a06',
     font: {
       family: "'Share Tech Mono', 'Courier New', monospace",
-      size: 18,
+      size: 16,
     },
     cursorStyle: 'block',
   },
