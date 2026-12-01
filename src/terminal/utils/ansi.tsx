@@ -124,31 +124,37 @@ const stop = (e: MouseEvent) => { e.stopPropagation(); };
 
 const LINK_ARROW = '↗'; // ↗
 
+export type LinkGroup = { link?: string; segs: AnsiSegment[] };
+
+/** Fold adjacent `AnsiSegment`s that share the same OSC 8 URL (including
+ *  `undefined` for "no link") into runs. One group per rendered anchor, so
+ *  styled text inside a link ends up under a single `<a>` / `↗`. */
+export const groupByLink = (segs: AnsiSegment[]): LinkGroup[] =>
+  segs.reduce<LinkGroup[]>((groups, seg) => {
+    const last = groups.at(-1);
+    if (last && last.link === seg.link) last.segs.push(seg);
+    else groups.push({ link: seg.link, segs: [seg] });
+    return groups;
+  }, []);
+
+const span = (seg: AnsiSegment, key: string) =>
+  createElement('span', { key, style: seg.style as CSSProperties }, seg.text);
+
 export function ansiToSpans(text: string): ReactNode {
   const segments = parseAnsi(text);
-
   if (segments.length === 1 && !segments[0].link && Object.keys(segments[0].style).length === 0) {
     return segments[0].text;
   }
 
-  return segments.map((seg, i) => {
-    if (seg.link && isSafeUrl(seg.link)) {
-      return createElement(
-        'a',
-        {
-          key: i,
-          href: seg.link,
-          className: styles.link,
-          target: '_blank',
-          rel: 'noopener noreferrer',
-          onClick: stop,
-          onMouseDown: stop,
-          style: seg.style as CSSProperties,
-        },
-        seg.text,
-        createElement('span', { key: 'arrow', className: styles.linkArrow, 'aria-hidden': true }, LINK_ARROW),
-      );
-    }
-    return createElement('span', { key: i, style: seg.style as CSSProperties }, seg.text);
+  return groupByLink(segments).flatMap((group, g): ReactNode[] => {
+    const spans = group.segs.map((seg, s) => span(seg, `${g}-${s}`));
+    if (!group.link || !isSafeUrl(group.link)) return spans;
+    return [createElement(
+      'a',
+      { key: g, href: group.link, className: styles.link, target: '_blank',
+        rel: 'noopener noreferrer', onClick: stop, onMouseDown: stop },
+      ...spans,
+      createElement('span', { key: 'arrow', className: styles.linkArrow, 'aria-hidden': true }, LINK_ARROW),
+    )];
   });
 }

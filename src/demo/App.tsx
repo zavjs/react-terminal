@@ -4,6 +4,7 @@ import type { TerminalProfile } from '../terminal';
 import { profiles, defaultProfileKey } from './profiles';
 import { storage } from './storage';
 import { heistTree } from './heist/tree';
+import { fetchPosts, populateBlogContents } from './heist/blog';
 import { transfer } from './heist/transfer';
 import { createGh0st } from './heist/gh0st';
 import { createChanServ } from './heist/chanserv';
@@ -44,6 +45,17 @@ const App = () => {
   // `terminalKey` is bumped on `heist:restart` to force a fresh Terminal
   // instance — cheaper and safer than window.location.reload().
   const [terminalKey, setTerminalKey] = useState(0);
+
+  // Fire-and-forget: a failing or slow fetch can't block the demo render.
+  // `~/blog/`'s contents object is shared by reference with the heist tree,
+  // so populating it here surfaces the posts to the next `ls` / `cat`.
+  useEffect(() => {
+    let alive = true;
+    fetchPosts().then((list) => {
+      if (alive && list.length) populateBlogContents(list);
+    });
+    return () => { alive = false; };
+  }, [terminalKey]);
 
   // One bus + ircd + services per Terminal instance. All rebuilt on restart.
   const { bus, services, comms } = useMemo(() => {

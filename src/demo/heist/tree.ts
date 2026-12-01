@@ -1,9 +1,11 @@
 import type { Tree } from '../../terminal';
 import { RESUME_MD, renderResumeLines } from './resume';
+import { blogContents } from './blog';
 
 const RESUME_CONTENT = renderResumeLines(RESUME_MD).join('\n');
 
 export const heistTree: Tree = {
+  blog: { type: 'dir', contents: blogContents },
   README: {
     type: 'file',
     content: `OPERATIVE.
@@ -14,7 +16,10 @@ Start here:
   cat mission.txt
 
 Skip the game:
-  cat resume.md`,
+  cat resume.md
+
+Also fair game:
+  ls blog/   # live posts from zavjs.github.io`,
   },
   'mission.txt': {
     type: 'file',

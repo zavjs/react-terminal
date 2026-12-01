@@ -9,10 +9,9 @@ export const RESUME_MD = `# Henri Zavareze
 React · Next.js · TypeScript · Node.js · Python · Django
 
 Product engineer first, with 10+ years building and shipping
-features customers use, in small squads alongside a PM and a
-designer. Takes new products from blank canvas to production.
-Builds with Claude Code daily, with human review before
-anything ships. Remote, based in Brazil.
+features customers use. Takes new products from blank canvas
+to production. Builds with Claude Code daily, with human
+review before anything ships. Remote, based in Brazil.
 
 ---
 
@@ -25,7 +24,7 @@ anything ships. Remote, based in Brazil.
 
 ▸ Qualified Health · Freelance Software Engineer
   Apr 2024 – Feb 2025
-  • Guardrails for OpenAI usage in a healthcare platform:
+  • Guardrails for AI usage in a healthcare platform:
     patient data detected, never sent to the model, shown
     as "redacted". In production on real patient data
   • Feature flag service and SDKs (Nest.js, Python, Node,
@@ -49,7 +48,8 @@ anything ships. Remote, based in Brazil.
 ▸ Upwork · Senior Developer, UI Engineering
   Mar 2019 – Mar 2021
   • Component library of 80+ components used by 30+ teams,
-    cutting new-feature development time by 35%
+    cutting new-feature development time by ~30% after
+    implementation
 
 Earlier: Superconductive, Modus Create (Kaplan LMS for
 50,000+ students), Techifide

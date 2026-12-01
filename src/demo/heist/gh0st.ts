@@ -136,6 +136,10 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
       if (command === 'cat') {
         if (args.includes('resume')) {
           resumeSeen = true;
+          // The target's name is only revealed once the player has actually
+          // read the file — before that the checklist stays vague.
+          goals[2].label = 'transfer \x1b[33mresume.md\x1b[0m with \x1b[35mtransfer\x1b[0m';
+          emitChecklist(goals);
           schedule(async () => {
             await ctx.sleep(500);
             say("THAT'S IT!! that's the payload.");
