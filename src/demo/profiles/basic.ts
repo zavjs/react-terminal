@@ -7,7 +7,7 @@ const basic: TerminalProfile = {
     foreground: '#ffffff',
     font: {
       family: "Monaco, Menlo, 'Courier New', monospace",
-      size: 24,
+      size: 16,
     },
     cursorStyle: 'block',
   },

@@ -154,4 +154,7 @@ const Terminal = (props: TerminalProps) => {
 
 export default Terminal;
 export { createBus } from './utils/bus';
-export type { TerminalProps, TabConfig, InitialLayout, Command, CommandResult, Tree, TerminalProfile, CursorStyle, Program, ProgramCtx, Bus, ShellCommandEvent } from './types';
+export { resolvePath, getNodeAtPath } from './utils/path';
+export { hyperlink } from './utils/hyperlink';
+export { isDir } from './types';
+export type { TerminalProps, TabConfig, InitialLayout, Command, CommandResult, Tree, TreeNode, FileNode, DirNode, TerminalProfile, CursorStyle, Program, ProgramCtx, Bus, ShellCommandEvent } from './types';

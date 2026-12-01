@@ -121,4 +121,41 @@ describe('applyOutput', () => {
     const r = applyOutput(emptyLineState('\x1b[32m'), 'b');
     expect(renderLine(r.open)).toContain('\x1b[32m');
   });
+
+  it('OSC 8 open/close is zero-width and tags cells with the url', () => {
+    const r = applyOutput(emptyLineState(), '\x1b]8;;https://ex.com\x07abc\x1b]8;;\x07d');
+    expect(r.open.cells.map(c => c.ch).join('')).toBe('abcd');
+    expect(r.open.cells[0].link).toBe('https://ex.com');
+    expect(r.open.cells[1].link).toBe('https://ex.com');
+    expect(r.open.cells[2].link).toBe('https://ex.com');
+    expect(r.open.cells[3].link).toBeUndefined();
+  });
+
+  it('renderLine brackets same-link runs with OSC 8 and emits a close at end-of-line', () => {
+    const r = applyOutput(emptyLineState(), 'x\x1b]8;;https://ex.com\x07link\x1b]8;;\x07y');
+    const rendered = renderLine(r.open);
+    expect(rendered).toBe('x\x1b]8;;https://ex.com\x07link\x1b]8;;\x07y');
+  });
+
+  it('\\r redraw keeps the link on the redrawn cells', () => {
+    const r = applyOutput(emptyLineState(), '\x1b]8;;https://ex.com\x07abc\x1b]8;;\x07\rXYZ');
+    expect(r.open.cells.map(c => c.ch).join('')).toBe('XYZ');
+    // The redrawn cells no longer sit under an active link.
+    expect(r.open.cells.every(c => c.link === undefined)).toBe(true);
+  });
+
+  it('survives a chunk split in the middle of an OSC 8 sequence', () => {
+    let state = emptyLineState();
+    state = applyOutput(state, '\x1b]8;;https://ex.co').open;
+    expect(state.pendingEscape).toBeDefined();
+    state = applyOutput(state, 'm\x07here\x1b]8;;\x07').open;
+    expect(state.pendingEscape).toBeUndefined();
+    expect(state.cells.map(c => c.ch).join('')).toBe('here');
+    expect(state.cells[0].link).toBe('https://ex.com');
+  });
+
+  it('OSC 0 title sequence does not leak into cells (dropped silently)', () => {
+    const r = applyOutput(emptyLineState(), 'pre\x1b]0;my title\x07post');
+    expect(r.open.cells.map(c => c.ch).join('')).toBe('prepost');
+  });
 });

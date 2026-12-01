@@ -17,6 +17,22 @@ type UseTerminalOptions = TerminalProps & {
   onTitleChange?: (title: string) => void;
   onOutput?: () => void;
   onExit?: () => void;
+  /** True when this pane begins as an interactive shell (no autoStart program).
+   *  Controls whether the `motd` banner is seeded into the initial log. */
+  isShellSession?: boolean;
+};
+
+const DEFAULT_MOTD = (info: { lastLogin: string }) =>
+  `Last Login: ${info.lastLogin} on Console\n\x1b[90mPress \`help\` to see available commands\x1b[0m\n`;
+
+const resolveMotd = (
+  motd: TerminalProps['motd'],
+  info: { lastLogin: string },
+): string | null => {
+  if (motd === false) return null;
+  if (motd === undefined) return DEFAULT_MOTD(info);
+  if (typeof motd === 'function') return motd(info);
+  return motd;
 };
 
 export const useTerminal = ({
@@ -28,6 +44,8 @@ export const useTerminal = ({
   onTreeChange,
   onCommand,
   bus: externalBus,
+  motd,
+  isShellSession = true,
   onTitleChange,
   onOutput,
   onExit,
@@ -50,12 +68,17 @@ export const useTerminal = ({
   }, [isControlled]);
 
   const [cwd, setCwd] = useState<string[]>([]);
-  const [log, setLog] = useState<LogEntry[]>([]);
+  const [lastLogin] = useState(() => new Date().toUTCString());
+  const [log, setLog] = useState<LogEntry[]>(() => {
+    if (!isShellSession) return [];
+    const text = resolveMotd(motd, { lastLogin });
+    if (text === null) return [];
+    return text.split('\n').map(t => ({ id: nanoid(), type: 'output' as const, text: t }));
+  });
   const [openLine, setOpenLine] = useState<LineState | null>(null);
   const openLineRef = useRef<LineState | null>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
-  const [lastLogin] = useState(() => new Date().toUTCString());
   const [isProgramRunning, setIsProgramRunning] = useState(false);
   const [programPrompt, setProgramPrompt] = useState<string | null>(null);
   const [inputLocked, setInputLocked] = useState(false);

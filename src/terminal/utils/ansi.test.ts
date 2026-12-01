@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseAnsi } from './ansi';
+import { parseAnsi, groupByLink, type AnsiSegment } from './ansi';
 
 describe('parseAnsi', () => {
   it('passes plain text through unchanged', () => {
@@ -95,5 +95,69 @@ describe('parseAnsi', () => {
     expect(parseAnsi('\x1b[1m\x1b[31mtext')).toEqual([
       { text: 'text', style: { fontWeight: 'bold', color: '#cc0000' } },
     ]);
+  });
+
+  it('recognises an OSC 8 open+close pair terminated by BEL', () => {
+    const segs = parseAnsi('before \x1b]8;;https://example.com\x07example\x1b]8;;\x07 after');
+    expect(segs).toEqual([
+      { text: 'before ', style: {}, link: undefined },
+      { text: 'example', style: {}, link: 'https://example.com' },
+      { text: ' after', style: {}, link: undefined },
+    ]);
+  });
+
+  it('recognises an OSC 8 open+close pair terminated by ST (ESC \\\\)', () => {
+    const segs = parseAnsi('\x1b]8;;https://example.com\x1b\\example\x1b]8;;\x1b\\');
+    expect(segs).toEqual([
+      { text: 'example', style: {}, link: 'https://example.com' },
+    ]);
+  });
+
+  it('keeps SGR styling inside a hyperlinked run', () => {
+    const segs = parseAnsi('\x1b]8;;https://example.com\x07\x1b[31mred link\x1b[0m\x1b]8;;\x07');
+    expect(segs).toEqual([
+      { text: 'red link', style: { color: '#cc0000' }, link: 'https://example.com' },
+    ]);
+  });
+});
+
+describe('groupByLink', () => {
+  const seg = (text: string, link?: string, style: AnsiSegment['style'] = {}): AnsiSegment =>
+    ({ text, style, link });
+
+  it('returns a single group for a single unlinked segment', () => {
+    const groups = groupByLink([seg('hello')]);
+    expect(groups).toEqual([{ link: undefined, segs: [seg('hello')] }]);
+  });
+
+  it('merges adjacent segments that share the same link url', () => {
+    const groups = groupByLink([
+      seg('red', 'https://x', { color: '#cc0000' }),
+      seg('green', 'https://x', { color: '#4e9a06' }),
+    ]);
+    expect(groups.length).toBe(1);
+    expect(groups[0].link).toBe('https://x');
+    expect(groups[0].segs.length).toBe(2);
+  });
+
+  it('splits when the link url changes between segments', () => {
+    const groups = groupByLink([
+      seg('a', 'https://x'),
+      seg('b', 'https://y'),
+    ]);
+    expect(groups.map(g => g.link)).toEqual(['https://x', 'https://y']);
+  });
+
+  it('splits when a link closes between segments (undefined ↔ defined)', () => {
+    const groups = groupByLink([
+      seg('before'),
+      seg('inside', 'https://x'),
+      seg('after'),
+    ]);
+    expect(groups.map(g => g.link)).toEqual([undefined, 'https://x', undefined]);
+  });
+
+  it('empty input yields an empty array', () => {
+    expect(groupByLink([])).toEqual([]);
   });
 });

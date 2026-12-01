@@ -32,12 +32,6 @@
   margin-bottom: 2px;
 }
 
-.logLine {
-  width: 100%;
-  color: #a9a9a9;
-  margin-bottom: 8px;
-}
-
 .inputLine {
   width: 100%;
   display: flex;
@@ -73,6 +67,30 @@
 .echoCommand {
   padding-left: 6px;
   color: white;
+}
+
+/* OSC 8 hyperlinks. Profile CSS can override `--term-link` /
+   `--term-link-hover` without touching the other rules. */
+.link {
+  color: var(--term-link, #8ab4ff);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.link:hover {
+  color: var(--term-link-hover, #bfd4ff);
+}
+.link:focus-visible {
+  color: var(--term-link-hover, #bfd4ff);
+  outline: 2px solid var(--term-link-hover, #bfd4ff);
+  outline-offset: 2px;
+}
+.linkArrow {
+  display: inline-block;
+  margin-left: 0.15em;
+  font-size: 0.85em;
+  vertical-align: baseline;
+  text-decoration: none;
+  opacity: 0.85;
 }
 
 /* Touch devices zoom when focusing any editable with font-size <16px;

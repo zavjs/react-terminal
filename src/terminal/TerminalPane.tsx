@@ -19,12 +19,12 @@ export type TerminalPaneProps = TerminalProps & {
 export const TerminalPane = (props: TerminalPaneProps) => {
   const { autoStart, tabId, registry, onTitleChange, onOutput, onExit, autoFocus = true, ...terminalProps } = props;
   const {
-    log, openLine, lastLogin, prompt, programPrompt, inputLocked,
+    log, openLine, prompt, programPrompt, inputLocked,
     submitInput, submitProgramInput, abortProgram,
     launchProgram, navigateHistory, navigateProgramHistory, programCompleterRef,
     clearLog, complete,
     isProgramRunning,
-  } = useTerminal({ ...terminalProps, onTitleChange, onOutput, onExit });
+  } = useTerminal({ ...terminalProps, onTitleChange, onOutput, onExit, isShellSession: !autoStart });
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLDivElement>(null);
@@ -184,10 +184,6 @@ export const TerminalPane = (props: TerminalPaneProps) => {
       onClick={() => inputRef.current?.focus()}
     >
       <div className={styles.content}>
-        <div className={styles.line}>Last Login: {lastLogin} on Console</div>
-        <div className={styles.logLine}>
-          Press `help` to see available commands
-        </div>
         {log.map(entry => {
           if (entry.type === 'echo') {
             return (
