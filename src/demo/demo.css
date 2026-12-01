@@ -19,12 +19,27 @@ body {
   flex-direction: column;
 }
 
+/* Mobile: shrink the blue frame so the terminal keeps the real estate.
+   Keep a safe top gap so the OS notch / URL bar don't crowd the tab row. */
+@media (max-width: 700px) {
+  .app {
+    padding: 20px 6px 6px;
+  }
+}
+
 .credits {
   margin-top: auto;
   padding-top: 20px;
   text-align: center;
   opacity: 0.4;
   font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  .credits {
+    padding-top: 8px;
+    font-size: 11px;
+  }
 }
 
 .credits a {

@@ -4,8 +4,8 @@ import {
   TAB_FONT_SIZE_MAX,
   TAB_FONT_SIZE_DEFAULT,
 } from '../tabStyle';
-import { parseClampedInt } from '../utils/clamp';
 import { defaultProfile } from '../defaultProfile';
+import { NumberInput } from './NumberInput';
 import styles from './Settings.module.css';
 
 const FONT_FAMILIES = [
@@ -103,13 +103,12 @@ export const SettingsContent = ({ profiles, profile, onChange, onClose }: Props)
               </div>
               <div className={styles.row}>
                 <span className={styles.rowLabel}>Size</span>
-                <input
-                  type="number"
+                <NumberInput
                   className={styles.numberInput}
                   min={8}
                   max={24}
                   value={text.font.size}
-                  onChange={e => setTextField('font', { ...text.font, size: Number(e.target.value) })}
+                  onCommit={size => setTextField('font', { ...text.font, size })}
                 />
               </div>
             </div>
@@ -131,16 +130,12 @@ export const SettingsContent = ({ profiles, profile, onChange, onClose }: Props)
               <span className={styles.sectionLabel}>Tabs</span>
               <div className={styles.row}>
                 <span className={styles.rowLabel}>Font size</span>
-                <input
-                  type="number"
+                <NumberInput
                   className={styles.numberInput}
                   min={TAB_FONT_SIZE_MIN}
                   max={TAB_FONT_SIZE_MAX}
                   value={tabFontSize}
-                  onChange={e => {
-                    const nextFontSize = parseClampedInt(e.target.value, TAB_FONT_SIZE_MIN, TAB_FONT_SIZE_MAX, TAB_FONT_SIZE_DEFAULT);
-                    setTabFontSize(nextFontSize);
-                  }}
+                  onCommit={setTabFontSize}
                 />
               </div>
             </div>

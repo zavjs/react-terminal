@@ -5,7 +5,7 @@ export const TAB_HEIGHT_MIN = 28;
 export const TAB_HEIGHT_MAX = 72;
 export const TAB_FONT_SIZE_MIN = 10;
 export const TAB_FONT_SIZE_MAX = 28;
-export const TAB_FONT_SIZE_DEFAULT = 12;
+export const TAB_FONT_SIZE_DEFAULT = 16;
 export const TAB_HEIGHT_FONT_RATIO = 3;
 export const TAB_PADDING_X_FONT_RATIO = 1.15;
 
