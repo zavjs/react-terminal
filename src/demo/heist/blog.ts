@@ -1,4 +1,5 @@
 import { hyperlink, type Tree, type TreeNode } from '../../terminal';
+import { renderMarkdown } from './markdown';
 
 export type BlogPost = {
   slug: string;
@@ -44,7 +45,9 @@ const linkifyMarkdown = (text: string): string =>
  *  negative lookbehind skips URLs already inside an OSC 8 open sequence
  *  (e.g. produced by `linkifyMarkdown`). */
 const linkifyBare = (text: string): string =>
-  text.replace(/(?<!\x1b\]8;;)https?:\/\/[^\s)]+/g, (match) => {
+  // Stop at whitespace, closing paren, or a backtick so URLs inside inline
+  // code (`` `http://x` ``) don't swallow the closing fence.
+  text.replace(/(?<!\x1b\]8;;)https?:\/\/[^\s)`]+/g, (match) => {
     const trailing = match.match(TRAILING_PUNCT);
     if (!trailing) return hyperlink(match);
     const url = match.slice(0, -trailing[0].length);
@@ -55,11 +58,13 @@ export const linkifyBody = (text: string): string => linkifyBare(linkifyMarkdown
 
 /** Render a post into the content string a `cat <slug>.md` call would print.
  *  The permalink appears in both the header and the footer so it's still
- *  visible after scrolling past a long body. */
+ *  visible after scrolling past a long body. Body gets a markdown pass
+ *  before linkification so headings / code / emphasis render with ANSI. */
 export const renderPostForTerminal = (post: BlogPost): string => {
   const permalink = hyperlink(postPermalink(post.slug), 'read on the site');
   const footer = `\n\x1b[2m\x1b[90m─────\x1b[0m\n${permalink}\n`;
-  return `${formatHeader(post)}${linkifyBody(post.body)}${footer}`;
+  const body = linkifyBody(renderMarkdown(post.body));
+  return `${formatHeader(post)}${body}${footer}`;
 };
 
 /** Build the `blog/` subtree: one markdown file per post, keyed by slug. */
