@@ -15,18 +15,69 @@
   height: 100%;
 }
 
-.paneFocused {
-  box-shadow: inset 0 0 0 1px #4af;
-}
-
 .splitter {
-  background: #2a2a2a;
   position: relative;
-  transition: background-color 120ms;
   outline: none;
 }
 
-.splitter:hover,
-.splitter:focus-visible {
+/* Preset-scoped body / pane / splitter visuals. Wrapped in :where() so
+   developer CSS beats these without !important. */
+
+:where([data-chrome="mac-modern"] .paneWrap[data-focused]) {
+  box-shadow: inset 0 0 0 1px #4af;
+}
+
+:where([data-chrome="mac-modern"] .splitter) {
+  background: #2a2a2a;
+  transition: background-color 120ms;
+}
+:where([data-chrome="mac-modern"] .splitter:hover),
+:where([data-chrome="mac-modern"] .splitter:focus-visible) {
   background: #4af;
+}
+
+:where([data-chrome="mac-classic"] .tabContent) {
+  padding: 6px;
+  background: #DDDDDD;
+  box-sizing: border-box;
+}
+
+:where([data-chrome="mac-classic"] .paneWrap) {
+  border-top: 1px solid #7A7A7A;
+  border-left: 1px solid #7A7A7A;
+  border-right: 1px solid #FFFFFF;
+  border-bottom: 1px solid #FFFFFF;
+  box-sizing: border-box;
+  background: #000;
+}
+
+:where([data-chrome="mac-classic"] .paneWrap[data-focused]) {
+  outline: 1px solid #3350BB;
+  outline-offset: -3px;
+}
+
+:where([data-chrome="mac-classic"] .splitter) {
+  background: #DDDDDD;
+}
+
+:where([data-chrome="mac-classic"] .splitter)::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 2px;
+  height: 28px;
+  border-left: 1px solid #FFFFFF;
+  border-right: 1px solid #8A8A8A;
+  box-sizing: border-box;
+}
+
+:where([data-chrome="mac-classic"] .splitterColumn)::before {
+  width: 28px;
+  height: 2px;
+  border-left: none;
+  border-right: none;
+  border-top: 1px solid #FFFFFF;
+  border-bottom: 1px solid #8A8A8A;
 }

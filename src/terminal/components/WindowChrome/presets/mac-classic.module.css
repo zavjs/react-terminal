@@ -1,0 +1,209 @@
+/* Mac OS 9 "Platinum" preset. Selectors wrapped in :where() so developer
+   CSS beats these without !important. */
+
+:where(.window) {
+  background: #DDDDDD;
+  border: 1px solid #3A3A3A;
+  box-shadow: inset 1px 1px #FFFFFF, 2px 2px 0 rgba(0, 0, 0, 0.3);
+  border-radius: 0;
+  color: #000;
+  font-family: Charcoal, ChicagoFLF, Chicago, Inter, sans-serif;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+:where(.titleBar) {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  grid-template-rows: 20px;
+  align-items: stretch;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+:where(.titleBarWithTabs) {
+  grid-template-rows: 20px auto;
+}
+
+/* Pinstripes across the title-bar row, inset 4px horizontal / 5px vertical. */
+:where(.titleBar)::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 4px;
+  right: 4px;
+  height: 10px;
+  background: repeating-linear-gradient(to bottom, #FFFFFF 0 1px, #A8A8A8 1px 2px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+:where(.controls) {
+  display: contents;
+}
+
+:where(.control) {
+  position: relative;
+  z-index: 1;
+  width: 11px;
+  height: 11px;
+  border-radius: 0;
+  border: 1px solid #4A4A4A;
+  background: #DDDDDD;
+  box-shadow: inset 1px 1px #FFFFFF, inset -1px -1px #9A9A9A;
+  box-sizing: border-box;
+  align-self: center;
+  margin: 0 6px;
+}
+:where(.control_close)    { grid-row: 1; grid-column: 1; }
+:where(.control_minimize) { grid-row: 1; grid-column: 3; }
+:where(.control_zoom)     { grid-row: 1; grid-column: 4; }
+
+:where(.title) {
+  grid-row: 1;
+  grid-column: 2;
+  position: relative;
+  z-index: 1;
+  justify-self: center;
+  align-self: center;
+  background: #DDDDDD;
+  padding: 0 7px;
+  text-align: center;
+  color: #000;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 20px;
+  user-select: none;
+}
+
+:where(.actions) {
+  grid-row: 1;
+  grid-column: 4;
+  justify-self: end;
+  align-self: center;
+  z-index: 1;
+  margin-right: 2px;
+}
+
+:where(.tabList) {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-end;
+  height: 26px;
+  padding: 0 6px;
+  border-bottom: 1px solid #6A6A6A;
+  background: transparent;
+  box-sizing: border-box;
+  gap: 2px;
+  position: relative;
+}
+
+:where(.tab) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 21px;
+  padding: 0 10px;
+  border: 1px solid #6A6A6A;
+  border-bottom: none;
+  border-top-left-radius: 4px;
+  border-top-right-radius: 4px;
+  background: #C8C8C8;
+  box-shadow: inset 1px 1px #E8E8E8;
+  color: #000;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 12px;
+  user-select: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  outline: none;
+}
+
+:where(.tab[data-active]) {
+  height: 24px;
+  background: #DDDDDD;
+  margin-bottom: -1px;
+  z-index: 2;
+}
+
+:where(.tab:focus-visible) {
+  outline: 1px dotted #3A3A3A;
+  outline-offset: -4px;
+}
+
+:where(.tabLabel) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:where(.tabUnread) {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 2px;
+  background: #000;
+  border-radius: 50%;
+  font-size: 0;
+  color: transparent;
+}
+
+:where(.tabClose) {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  margin-left: 4px;
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.6;
+}
+:where(.tabClose:hover) { opacity: 1; }
+
+:where(.tabAdd) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 21px;
+  width: 24px;
+  padding: 0;
+  border: 1px solid #6A6A6A;
+  border-bottom: none;
+  border-top-left-radius: 4px;
+  border-top-right-radius: 4px;
+  background: #C8C8C8;
+  box-shadow: inset 1px 1px #E8E8E8;
+  color: #000;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-left: 2px;
+}
+
+:where(.settingsButton) {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #000;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  width: 16px;
+  height: 16px;
+}
+:where(.settingsButton svg) {
+  width: 14px;
+  height: 14px;
+}

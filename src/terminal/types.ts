@@ -111,6 +111,19 @@ export type InitialLayout = {
   panes: [string | number, string | number];
 };
 
+export type ChromePreset = 'mac-modern' | 'mac-classic' | 'none';
+
+export type ChromePart =
+  | 'window'
+  | 'titleBar'
+  | 'control'
+  | 'title'
+  | 'tabList'
+  | 'tab'
+  | 'tabAdd'
+  | 'settingsButton'
+  | 'splitter';
+
 export type ShellCommandEvent = {
   raw: string;
   command: string;
@@ -141,4 +154,8 @@ export type TerminalProps = {
    *  `false` disables it. Default: the current "Last Login … / Press `help` …" lines.
    *  Read once at mount, like `tabs` and `services` — changing it later has no effect. */
   motd?: string | false | ((info: { lastLogin: string }) => string);
+  /** Window-chrome preset. Default 'mac-modern'. */
+  chrome?: ChromePreset;
+  /** Extra class name applied to the window root. */
+  className?: string;
 };
