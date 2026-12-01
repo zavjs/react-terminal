@@ -1,5 +1,10 @@
-import type { Program } from '../../terminal';
-import type { MissionGoal } from './comms';
+import { nanoid } from 'nanoid';
+import type { Bus, Program } from '../../terminal';
+import { createBusTransport } from '../irc/transport';
+import { formatLine, parseLine as parseLineLocal } from '../irc/protocol';
+import { renderChecklist, type MissionGoal } from './mission';
+import type { HeistEvents } from './events';
+import type { Ircd } from '../irc/ircd';
 
 // Known shell commands. When a player types one of these in IRC, GH0ST
 // snarks instead of silently ignoring — makes it clear the shell lives
@@ -23,9 +28,6 @@ type ResumeLink = { label: string; url: string };
 const URL_WITH_TLD = /^[\w-]+(?:\.[\w-]+)+(?:\/\S*)?$/;
 const EMAIL = /^[\w.+-]+@[\w-]+\.[\w.-]+$/;
 
-// Pre-scan resume content for key: value lines whose value is a URL or
-// email. Returns the links in document order so we can number them (1),
-// (2), (3) and let the player open them by replying with the number.
 const buildResumeLinks = (content: string): ResumeLink[] => {
   const links: ResumeLink[] = [];
   content.split('\n').forEach(line => {
@@ -40,22 +42,14 @@ const buildResumeLinks = (content: string): ResumeLink[] => {
   return links;
 };
 
-// Style the streamed resume.md lines so the payload reads like a formatted
-// document instead of a wall of white text. Pattern-matches markdown. URL
-// and email values render in blue and get a trailing `(N)` tag matching
-// their index in `links`, so the player can open them by number.
 const styleResumeLine = (line: string, links: ResumeLink[]): string => {
   if (line.startsWith('# ')) {
-    // Document title: blue background + bright white bold, padded for a
-    // banner effect.
     return `\x1b[1m\x1b[44m\x1b[97m  ${line.slice(2)}  \x1b[0m`;
   }
   if (line.startsWith('## ')) {
-    // Subheading: bold cyan.
     return `\x1b[1m\x1b[36m${line}\x1b[0m`;
   }
   if (line.trim() === '---') {
-    // Horizontal rule: dim gray.
     return `\x1b[2m\x1b[90m${line}\x1b[0m`;
   }
   const kv = line.match(/^([\w ]+):(\s+)(.+)$/);
@@ -74,25 +68,45 @@ const styleResumeLine = (line: string, links: ResumeLink[]): string => {
   return line;
 };
 
-export const gh0st: Program = {
+export type Gh0stOptions = {
+  ircd: Ircd;
+  /** Channel GH0ST joins and operates on, including the leading `#`. */
+  channel?: string;
+};
+
+export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program => ({
   name: 'GH0ST',
   async run(ctx) {
-    const send = (text: string) =>
-      ctx.bus.send('irc:message', { from: 'GH0ST', text });
-    // Document / file-content lines. Rendered as `<GH0ST> receives:` in
-    // COMMS, so streamed payloads read as inbound data, not chat.
-    const sendDoc = (text: string) =>
-      ctx.bus.send('irc:message', { from: 'GH0ST', text, mode: 'receives' });
+    const bus = ctx.bus as Bus<HeistEvents>;
 
-    // Mission goals shown as a checklist under GH0ST chat. Each goal only
-    // becomes visible after the previous one is completed; completion
-    // strikes it through.
+    // --- IRC wiring --------------------------------------------------------
+    const id = nanoid();
+    const transport = createBusTransport(ctx.bus, id, 'client');
+    bus.send('irc:connect', { id });
+    transport.send(formatLine({ command: 'NICK', params: ['GH0ST'] }));
+    transport.send(formatLine({ command: 'USER', params: ['GH0ST', '0', '*', 'GH0ST'] }));
+    transport.send(formatLine({ command: 'JOIN', params: [channel] }));
+
+    const say = (text: string) =>
+      transport.send(formatLine({ command: 'PRIVMSG', params: [channel, text] }));
+    const sendDoc = (text: string) =>
+      transport.send(formatLine({ command: 'NOTICE', params: [channel, text] }));
+    const srvNotice = (text: string) => ircd.serverNotice(channel, text);
+
+    // --- Story helpers -----------------------------------------------------
+    // Fire-and-forget async schedule. ctx.sleep throws on abort — swallow so
+    // service teardown doesn't show up as an unhandled rejection.
+    const schedule = (fn: () => Promise<void>) => { fn().catch(() => {}); };
+
+    const emitChecklist = (goals: readonly MissionGoal[]) =>
+      renderChecklist(goals).forEach(line => srvNotice(line));
+
+    // --- Mission state -----------------------------------------------------
     const goals: MissionGoal[] = [
       { label: 'run `ls` to poke around',                               done: false, visible: true  },
       { label: 'run `cat mission.txt`',                                 done: false, visible: false },
       { label: 'transfer the secret file with \x1b[35mtransfer\x1b[0m', done: false, visible: false },
     ];
-    const emitChecklist = () => ctx.bus.send('mission:checklist', { goals });
 
     let lsSeen = false;
     let catSeen = false;
@@ -110,9 +124,14 @@ export const gh0st: Program = {
       'move.',
     ];
 
-    ctx.bus.on('shell:command', (payload) => {
-      const { command, argv, cwd, ok } =
-        payload as { command: string; argv: string[]; cwd: string; ok: boolean };
+    const GREET_RE = /\b(hi|hey|hello)\b/i;
+    const HELP_RE = /\bhelp\b/i;
+    const DONE_RE = /\b(done|finish(?:ed)?)\b/i;
+
+    // --- Bus handlers ------------------------------------------------------
+    bus.on('shell:command', (payload) => {
+      if (!payload) return;
+      const { command, argv, cwd, ok } = payload;
       if (!ok || done) return;
       lastActivity = Date.now();
       idleCount = 0;
@@ -125,76 +144,92 @@ export const gh0st: Program = {
         goals[0].done = true;
         goals[0].skipped = false;
         goals[1].visible = true;
-        emitChecklist();
-        setTimeout(() => {
-          send('good. now dig deeper.');
-          setTimeout(() => send('any .txt files? \x1b[33mcat\x1b[0m <file> if you find one'), 800);
-        }, 400);
+        emitChecklist(goals);
+        schedule(async () => {
+          await ctx.sleep(400);
+          say('good. now dig deeper.');
+          await ctx.sleep(800);
+          say('any .txt files? \x1b[33mcat\x1b[0m <file> if you find one');
+        });
         return;
       }
 
       if (command === 'cat' && target.endsWith('mission.txt') && !goals[1].done) {
-        // Player may have jumped here without ls. Flag step 1 as skipped
-        // so it still renders, and force step 2 visible (otherwise the
+        // Player may have jumped here without ls. Flag step 1 as skipped so
+        // it still renders, and force step 2 visible (otherwise the
         // just-completed step gets filtered out by the visibility gate).
         if (!goals[0].done) goals[0].skipped = true;
         goals[1].done = true;
         goals[1].skipped = false;
         goals[1].visible = true;
         goals[2].visible = true;
-        emitChecklist();
+        emitChecklist(goals);
       }
 
       if (command === 'cd' && !catSeen) {
-        setTimeout(() => send('keep going.'), 300);
+        schedule(async () => { await ctx.sleep(300); say('keep going.'); });
         return;
       }
 
       if (command === 'grep' && !grepSeen) {
         grepSeen = true;
-        setTimeout(() => send('sharp. i like how you think.'), 400);
+        schedule(async () => { await ctx.sleep(400); say('sharp. i like how you think.'); });
         return;
       }
 
       if (command === 'cat') {
         if (args.includes('resume')) {
           resumeSeen = true;
-          setTimeout(() => {
-            send("that's it. that's the payload.");
-            setTimeout(() => send('send it now.  \x1b[35mtransfer resume.md GH0ST\x1b[0m'), 800);
-          }, 500);
+          schedule(async () => {
+            await ctx.sleep(500);
+            say("that's it. that's the payload.");
+            await ctx.sleep(800);
+            say('send it now.  \x1b[35mtransfer resume.md GH0ST\x1b[0m');
+          });
           return;
         }
         if (!catSeen) {
           catSeen = true;
-          setTimeout(() => send('read everything. the answer is there.'), 400);
+          schedule(async () => { await ctx.sleep(400); say('read everything. the answer is there.'); });
         }
         return;
       }
     });
 
-    ctx.bus.on('irc:operative:message', (payload) => {
-      const { text } = payload as { text: string };
+    // Inbound chat from the operative: parse the raw line so we only react to
+    // PRIVMSGs targeting the channel.
+    transport.onLine((raw) => {
+      let msg;
+      try { msg = parseLineLocal(raw); } catch { return; }
+      if (msg.command !== 'PRIVMSG') return;
+      const from = msg.prefix?.nick;
+      if (!from || from === 'GH0ST') return;
+      const text = msg.params[1] ?? '';
       const trimmed = text.trim();
       lastActivity = Date.now();
       idleCount = 0;
 
-      // Post-mission: digit input opens the Nth resume link in a new tab;
-      // the number right after the links restarts the demo. Acks route
-      // through `comms:system` so they read as ops/mainframe output —
-      // GH0ST has already quit.
+      // Post-mission: digit input opens the Nth resume link; the number right
+      // after the links restarts the demo. Acks go through the ircd as server
+      // NOTICEs — GH0ST has already quit.
       if (done && resumeLinks.length > 0 && /^[1-9]\d*$/.test(trimmed)) {
         const n = Number(trimmed);
-        const sysPrint = (t: string) => ctx.bus.send('comms:system', { text: t });
         if (n >= 1 && n <= resumeLinks.length) {
           const chosen = resumeLinks[n - 1];
-          window.open(chosen.url, '_blank', 'noopener,noreferrer');
-          setTimeout(() => sysPrint(`opening ${chosen.label}...`), 150);
+          bus.send('heist:open-link', { url: chosen.url });
+          schedule(async () => {
+            await ctx.sleep(150);
+            srvNotice(`opening ${chosen.label}...`);
+          });
           return;
         }
         if (n === resumeLinks.length + 1) {
-          setTimeout(() => sysPrint('restarting operation...'), 150);
-          setTimeout(() => window.location.reload(), 700);
+          schedule(async () => {
+            await ctx.sleep(150);
+            srvNotice('restarting operation...');
+            await ctx.sleep(550);
+            bus.send('heist:restart');
+          });
           return;
         }
       }
@@ -205,107 +240,106 @@ export const gh0st: Program = {
       const firstToken = trimmed.split(/\s+/)[0]?.toLowerCase();
       if (firstToken && SHELL_COMMANDS.has(firstToken)) {
         const pick = SHELL_SNARK[Math.floor(Math.random() * SHELL_SNARK.length)];
-        setTimeout(() => send(pick), 300);
+        schedule(async () => { await ctx.sleep(300); say(pick); });
         return;
       }
 
-      const lower = text.toLowerCase();
-      if (lower.includes('hello') || lower.includes('hi') || lower.includes('hey')) {
-        setTimeout(() => send('no time for pleasantries. get to work.'), 300);
-      } else if (lower.includes('help')) {
-        setTimeout(() => send('go to the \x1b[36mshell\x1b[0m tab. get instructions with \x1b[33mcat mission.txt\x1b[0m.'), 300);
-      } else if (lower.includes('done') || lower.includes('finish')) {
-        if (!resumeSeen) {
-          setTimeout(() => send("you're not done. find the profile first."), 300);
-        }
+      if (GREET_RE.test(trimmed)) {
+        schedule(async () => { await ctx.sleep(300); say('no time for pleasantries. get to work.'); });
+      } else if (HELP_RE.test(trimmed)) {
+        schedule(async () => {
+          await ctx.sleep(300);
+          say('go to the \x1b[36mshell\x1b[0m tab. get instructions with \x1b[33mcat mission.txt\x1b[0m.');
+        });
+      } else if (DONE_RE.test(trimmed) && !resumeSeen) {
+        schedule(async () => { await ctx.sleep(300); say("you're not done. find the profile first."); });
       }
     });
 
-    ctx.bus.on('irc:transfer:complete', (payload) => {
-      if (done) return;
-      const { filename, content } = payload as { filename: string; content: string };
+    bus.on('transfer:complete', (payload) => {
+      if (done || !payload) return;
+      const { filename, content } = payload;
 
-      // Any filename ending in `resume.md` is accepted (covers `resume.md`,
-      // `./resume.md`, `~/resume.md`, `/resume.md`). Anything else is
+      // Any filename ending in `resume.md` is accepted. Anything else is
       // acknowledged through the same "parsing" beat then rejected — the
       // player keeps control and can retry.
       if (!filename.endsWith('resume.md')) {
-        ctx.bus.send('irc:transfer:reject', { filename });
-        send('received. parsing...');
-        setTimeout(() => {
-          send('\x1b[2m\x1b[90m...no match on target signature.\x1b[0m');
-          setTimeout(() => {
-            send(`\x1b[31mwrong file.\x1b[0m find the right one. try again.`);
-          }, 600);
-        }, 1200);
+        bus.send('transfer:reject', { filename });
+        schedule(async () => {
+          say('received. parsing...');
+          await ctx.sleep(1200);
+          say('\x1b[2m\x1b[90m...no match on target signature.\x1b[0m');
+          await ctx.sleep(600);
+          say(`\x1b[31mwrong file.\x1b[0m find the right one. try again.`);
+        });
         return;
       }
 
-      ctx.bus.send('irc:transfer:ack', { filename });
+      bus.send('transfer:ack', { filename });
       done = true;
       resumeLinks = buildResumeLinks(content);
-      send('received. parsing...');
-      setTimeout(() => {
+      schedule(async () => {
+        say('received. parsing...');
+        await ctx.sleep(1200);
         sendDoc('---');
         const lines = content.split('\n');
-        lines.forEach((line, i) => {
-          setTimeout(() => sendDoc(line ? styleResumeLine(line, resumeLinks) : ' '), i * 80);
-        });
-        const finalDelay = lines.length * 80 + 200;
-        setTimeout(() => {
-          sendDoc('---');
-          // Stream closed — now tick off the final goal below the dump.
-          // Any earlier step the player bypassed gets the "skipped" marker,
-          // and all three are revealed so the final tally is complete.
-          goals.forEach((g, i) => {
-            if (i < 2 && !g.done) g.skipped = true;
-            g.visible = true;
-          });
-          goals[2].done = true;
-          emitChecklist();
-          setTimeout(() => {
-            send('\x1b[32mmission accomplished. good work, operative.\x1b[0m');
-            setTimeout(() => send('burning this channel. stay sharp.'), 1200);
-            setTimeout(() => {
-              ctx.bus.send('irc:quit', { from: 'GH0ST', reason: 'clean exit' });
-            }, 2400);
+        for (let i = 0; i < lines.length; i++) {
+          sendDoc(lines[i] ? styleResumeLine(lines[i], resumeLinks) : ' ');
+          await ctx.sleep(80);
+        }
+        await ctx.sleep(200);
+        sendDoc('---');
 
-            // The menu comes from ops/mainframe, not GH0ST — show it just
-            // after the quit sequence settles.
-            if (resumeLinks.length > 0) {
-              const openEntries = resumeLinks
-                .map((l, i) => `\x1b[94m${i + 1}\x1b[0m ${l.label.toLowerCase()}`)
-                .join(', ');
-              const restartEntry = `\x1b[94m${resumeLinks.length + 1}\x1b[0m restart game`;
-              setTimeout(() => {
-                ctx.bus.send('comms:system', {
-                  text: `reply with a number to open — ${openEntries}. ${restartEntry}.`,
-                });
-              }, 3200);
-            }
-          }, 400);
-        }, finalDelay);
-      }, 1200);
+        await ctx.sleep(400);
+        say('\x1b[32mmission accomplished. good work, operative.\x1b[0m');
+        await ctx.sleep(1200);
+        say('burning this channel. stay sharp.');
+        await ctx.sleep(1200);
+        transport.send(formatLine({ command: 'QUIT', params: ['clean exit'] }));
+        bus.send('irc:disconnect', { id, reason: 'clean exit' });
+
+        // Final checklist lands after GH0ST departs — any earlier step the
+        // player bypassed gets the "skipped" marker, and all three are
+        // revealed so the final tally is complete.
+        goals.forEach((g, i) => {
+          if (i < 2 && !g.done) g.skipped = true;
+          g.visible = true;
+        });
+        goals[2].done = true;
+        await ctx.sleep(600);
+        emitChecklist(goals);
+
+        // The menu comes from ops/mainframe, not GH0ST — show it just after
+        // the final checklist settles.
+        if (resumeLinks.length > 0) {
+          await ctx.sleep(600);
+          const openEntries = resumeLinks
+            .map((l, i) => `\x1b[94m${i + 1}\x1b[0m ${l.label.toLowerCase()}`)
+            .join(', ');
+          const restartEntry = `\x1b[94m${resumeLinks.length + 1}\x1b[0m restart game`;
+          srvNotice('');
+          srvNotice(`reply with a number to open — ${openEntries}. ${restartEntry}.`);
+        }
+      });
     });
 
-    // Opening sequence
+    // --- Opening sequence + idle loop --------------------------------------
     await ctx.sleep(1200);
-    send("you're in. finally.");
+    say("you're in. finally.");
     await ctx.sleep(1200);
-    send("target's profile is on this machine. find it, send it to me via the \x1b[35mtransfer\x1b[0m command.");
+    say("target's profile is on this machine. find it, send it to me via the \x1b[35mtransfer\x1b[0m command.");
     await ctx.sleep(900);
-    send('\x1b[36mshell\x1b[0m tab is right there — next to this one. start with \x1b[33mls\x1b[0m.');
+    say('\x1b[36mshell\x1b[0m tab is right there — next to this one. start with \x1b[33mls\x1b[0m.');
     await ctx.sleep(600);
-    emitChecklist();
+    emitChecklist(goals);
 
-    // Idle nudge loop
     while (!ctx.signal.aborted && !done) {
       await ctx.sleep(25000);
       if (done) break;
       if (Date.now() - lastActivity > 22000) {
-        send(IDLE_NUDGES[Math.min(idleCount, IDLE_NUDGES.length - 1)]);
+        say(IDLE_NUDGES[Math.min(idleCount, IDLE_NUDGES.length - 1)]);
         idleCount++;
       }
     }
   },
-};
+});

@@ -1,12 +1,14 @@
-import { useState } from 'react';
-import Terminal from '../terminal';
+import { useEffect, useMemo, useState } from 'react';
+import Terminal, { createBus } from '../terminal';
 import type { TerminalProfile } from '../terminal';
 import { profiles, defaultProfileKey } from './profiles';
 import { storage } from './storage';
 import { heistTree } from './heist/tree';
-import { comms } from './heist/comms';
-import { gh0st } from './heist/gh0st';
 import { transfer } from './heist/transfer';
+import { createGh0st } from './heist/gh0st';
+import { createIrcd } from './irc/ircd';
+import { ircClient } from './irc/client';
+import type { HeistEvents } from './heist/events';
 
 const getKey = (profile: TerminalProfile): string =>
   Object.keys(profiles).find(k => profiles[k].name === profile.name) ?? defaultProfileKey;
@@ -35,6 +37,35 @@ const App = () => {
     return allProfiles.find(p => getKey(p) === key) ?? allProfiles[0];
   });
 
+  // `terminalKey` is bumped on `heist:restart` to force a fresh Terminal
+  // instance — cheaper and safer than window.location.reload().
+  const [terminalKey, setTerminalKey] = useState(0);
+
+  // One bus + ircd + services per Terminal instance. All rebuilt on restart.
+  const { bus, services, comms } = useMemo(() => {
+    const b = createBus<HeistEvents>();
+    const ircd = createIrcd({ bus: b, name: 'ops.mainframe.net' });
+    const gh0st = createGh0st({ ircd });
+    const commsProgram = ircClient({
+      nick: 'operative',
+      channel: '#ops',
+      server: 'ops.mainframe.net',
+      title: 'COMMS [#ops]',
+      interruptMessage: 'cannot disconnect during active operation',
+      trapQuit: true,
+    });
+    return { bus: b, services: [ircd, gh0st], comms: commsProgram };
+  }, [terminalKey]);
+
+  // Browser-side effects live here, not inside services.
+  useEffect(() => {
+    const offOpen = bus.on('heist:open-link', (payload) => {
+      if (payload) window.open(payload.url, '_blank', 'noopener,noreferrer');
+    });
+    const offRestart = bus.on('heist:restart', () => setTerminalKey(k => k + 1));
+    return () => { offOpen(); offRestart(); };
+  }, [bus]);
+
   const handleProfileChange = (p: TerminalProfile) => {
     const key = getKey(p);
     const updatedAll = allProfiles.map(existing => existing.name === p.name ? p : existing);
@@ -50,6 +81,7 @@ const App = () => {
   return (
     <div className="app">
       <Terminal
+        key={terminalKey}
         username="operative"
         machineName="mainframe"
         profiles={allProfiles}
@@ -57,7 +89,8 @@ const App = () => {
         onProfileChange={handleProfileChange}
         initialTree={heistTree}
         commands={[transfer]}
-        services={[gh0st]}
+        services={services}
+        bus={bus}
         tabs={[
           { label: 'COMMS', key: 'comms', program: comms },
           { label: 'shell', key: 'shell' },

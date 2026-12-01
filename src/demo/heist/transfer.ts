@@ -1,6 +1,6 @@
-import type { Command } from '../../terminal';
-import { getNodeAtPath, resolvePath } from '../../terminal/utils/path';
-import { isDir } from '../../terminal/types';
+import { getNodeAtPath, resolvePath, isDir } from '../../terminal';
+import type { Bus, Command } from '../../terminal';
+import type { HeistEvents } from './events';
 
 const CLOSE_TAB_DELAY_MS = 2000;
 const ACK_WAIT_MS = 5000;
@@ -28,6 +28,7 @@ export const transfer: Command = {
       program: {
         name: 'transfer',
         async run(ctx) {
+          const bus = ctx.bus as Bus<HeistEvents>;
           ctx.print(`initiating transfer: \x1b[33m${file}\x1b[0m → \x1b[36m${target}\x1b[0m`);
           await ctx.sleep(500);
           ctx.print('establishing secure channel...');
@@ -56,7 +57,7 @@ export const transfer: Command = {
           }
           ctx.write('\n');
           ctx.print('\x1b[32m✓ transfer complete\x1b[0m');
-          ctx.bus.send('irc:transfer:complete', { filename: file, content });
+          bus.send('transfer:complete', { filename: file, content });
 
           // Wait for the receiver to accept or reject before deciding what
           // happens next. Only ack closes the tab; reject (or timeout) lets
@@ -71,8 +72,8 @@ export const transfer: Command = {
               clearTimeout(timer);
               resolve(value);
             };
-            const offAck = ctx.bus.on('irc:transfer:ack', () => settle('ack'));
-            const offReject = ctx.bus.on('irc:transfer:reject', () => settle('reject'));
+            const offAck = bus.on('transfer:ack', () => settle('ack'));
+            const offReject = bus.on('transfer:reject', () => settle('reject'));
             const timer = setTimeout(() => settle('timeout'), ACK_WAIT_MS);
           });
 
