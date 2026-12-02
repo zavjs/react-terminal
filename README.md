@@ -95,7 +95,7 @@ Pass `tabs` to render a tab bar. Each tab owns its own program, input history, p
 />
 ```
 
-Drag a tab onto the left or right half of the pane to open a split; drop it in the center band to collapse back to a single pane. `initialLayout` seeds a split at mount: entries are `TabConfig.key` values or indices into `tabs[]`.
+Drag a tab onto one of the four edge zones (top, bottom, left, right) of the pane to open a split in that direction; drop it in the center band to collapse back to a single pane. `initialLayout` seeds a split at mount: entries are `TabConfig.key` values or indices into `tabs[]`.
 
 ## Window chrome
 
@@ -143,7 +143,7 @@ Every public element carries a `data-part`, and states are `data-*` attributes. 
 | `data-control` | `control` | `close`, `minimize`, `zoom` |
 | `data-active` | `tab` | the focused tab |
 | `data-unread` | `tab` | the tab has unread output |
-| `data-focused` | pane wrapper | the pane holding the focused tab, in split view |
+| `data-focused` | (unnamed pane element) | the pane holding the focused tab, in split view. Target with `[data-focused]`. |
 
 Window controls are decorative. Tab switching, drag-and-drop, split view and keyboard navigation (arrow keys, Home/End, Enter, Delete) all stay inside the library.
 

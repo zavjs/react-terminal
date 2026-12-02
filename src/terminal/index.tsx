@@ -48,6 +48,9 @@ const Terminal = (props: TerminalProps) => {
 
   useNarrowWrapper(wrapperRef, dispatch);
 
+  // Deferred teardown: StrictMode's simulated unmount would otherwise
+  // abort every live program. The timer gets cancelled if the remount's
+  // setup fires first.
   useEffect(() => {
     if (teardownTimer.current !== undefined) {
       clearTimeout(teardownTimer.current);
