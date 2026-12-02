@@ -62,7 +62,7 @@ Any command can return `{ program }` to take over the shell. A program owns stdi
 ```tsx
 const ping: Command = {
   name: 'ping',
-  description: 'ping: send ICMP echo requests  —  `ping <host>`',
+  description: 'ping: send ICMP echo requests. `ping <host>`',
   execute: (argv) => ({
     program: {
       name: 'ping',
@@ -95,7 +95,57 @@ Pass `tabs` to render a tab bar. Each tab owns its own program, input history, p
 />
 ```
 
-Drag a tab onto the left or right half of the pane to open a split; drop it in the center band to collapse back to a single pane. `initialLayout` seeds a split at mount — entries are `TabConfig.key` values or indices into `tabs[]`.
+Drag a tab onto one of the four edge zones (top, bottom, left, right) of the pane to open a split in that direction; drop it in the center band to collapse back to a single pane. `initialLayout` seeds a split at mount: entries are `TabConfig.key` values or indices into `tabs[]`.
+
+## Window chrome
+
+The window around the terminal (frame, title bar, controls, tab strip, settings gear) is a separate layer from the text profile. Pick a preset with `chrome`, and style with attribute selectors.
+
+```tsx
+<Terminal />                                   // 'mac-modern' (default), today's look
+<Terminal chrome="mac-classic" />              // Mac OS 9 "Platinum"
+<Terminal chrome="none" />                     // no frame, for inline embeds
+<Terminal chrome="none" className="my-window" />
+```
+
+- **`mac-modern`**: today's rounded dark window with red/yellow/green dots.
+- **`mac-classic`**: the Mac OS 9 **Platinum** appearance: pinstripes, square tab cards, sunken panes. Chicago and Charcoal can't be redistributed; the preset falls back to `Inter, sans-serif`. Host pages that want the real feel can load a free lookalike (e.g. ChiKareGo2) and apply it via `className` on the terminal.
+- **`none`**: no window frame. When tabs are on, a minimal tab row with structural styles only. For sites that want to style the whole thing themselves.
+
+### Styling with attribute selectors
+
+Every public element carries a `data-part`, and states are `data-*` attributes. Preset rules are declared inside `:where(...)`, so they have zero specificity and your own selectors win without `!important`.
+
+```css
+.my-window [data-part="tab"][data-active] { background: #222; }
+.my-window [data-part="tab"][data-unread] { color: orange; }
+```
+
+**Parts**
+
+| Part | Description |
+| --- | --- |
+| `window` | root element, holds `data-chrome` |
+| `titleBar` | everything above the panes |
+| `control` | one window control; see `data-control` |
+| `title` | window title |
+| `tabList` | tab strip |
+| `tab` | one tab |
+| `tabAdd` | new-tab `+` button |
+| `settingsButton` | gear |
+| `splitter` | split-view divider |
+
+**State attributes**
+
+| Attribute | On | Meaning |
+| --- | --- | --- |
+| `data-chrome` | `window` | active preset |
+| `data-control` | `control` | `close`, `minimize`, `zoom` |
+| `data-active` | `tab` | the focused tab |
+| `data-unread` | `tab` | the tab has unread output |
+| `data-focused` | (unnamed pane element) | the pane holding the focused tab, in split view. Target with `[data-focused]`. |
+
+Window controls are decorative. Tab switching, drag-and-drop, split view and keyboard navigation (arrow keys, Home/End, Enter, Delete) all stay inside the library.
 
 ## How it works
 
@@ -119,12 +169,14 @@ The reasoning behind each design change is in [CHANGELOG.md](CHANGELOG.md).
 | `tree`, `onTreeChange` | controlled `Tree` + change handler | uncontrolled |
 | `username`, `machineName` | `string` | `user`, `computer` |
 | `onCommand` | `(command, result) => void` | none |
-| `tabs` | `true \| TabConfig[]` — read once at mount | single shell tab |
-| `initialLayout` | `InitialLayout` — split-view seed, read once at mount | single pane |
-| `services` | `Program[]` — headless, bus-only — read once at mount | none |
+| `tabs` | `true \| TabConfig[]`, read once at mount | single shell tab |
+| `initialLayout` | `InitialLayout`, split-view seed, read once at mount | single pane |
+| `services` | `Program[]`, headless, bus-only, read once at mount | none |
 | `bus` | shared event bus (`Bus<Events>`) | internal bus |
 | `profiles`, `profile`, `onProfileChange` | themes | built-in profile |
 | `settingsDisplay` | `'modal' \| 'drawer'` | `'modal'` |
+| `chrome` | `ChromePreset`, window look | `'mac-modern'` |
+| `className` | `string`, applied to the window root | none |
 
 ## Development
 

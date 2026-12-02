@@ -1,0 +1,159 @@
+/* Selectors wrapped in :where() so developer CSS beats preset styles
+   without !important. */
+
+:where(.window) {
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+:where(.titleBar) {
+  width: 100%;
+  background-color: #1e1e1e;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas: "controls title actions";
+  align-items: center;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  height: 36px;
+  padding-right: 16px;
+}
+
+:where(.titleBarWithTabs) {
+  grid-template-areas: "controls tabs actions";
+  height: var(--term-tab-height, 36px);
+}
+
+:where(.controls) {
+  grid-area: controls;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 10px;
+  flex-shrink: 0;
+}
+:where(.titleBarWithTabs .controls) { gap: 6px; }
+
+:where(.control) {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 0.75px rgba(0, 0, 0, 0.4);
+}
+:where(.control_close)    { background-color: #ff5f57; }
+:where(.control_minimize) { background-color: #ffbd2e; }
+:where(.control_zoom)     { background-color: #28c840; }
+
+:where(.title) {
+  grid-area: title;
+  text-align: center;
+  color: #888;
+  font-size: 12px;
+  font-family: Monaco, Menlo, 'Courier New', monospace;
+  user-select: none;
+}
+:where(.titleBarWithTabs .title) { display: none; }
+
+:where(.tabList) {
+  grid-area: tabs;
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  overflow: hidden;
+}
+
+:where(.tab) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--term-tab-padding-x, 14px);
+  cursor: pointer;
+  color: #888;
+  background: transparent;
+  border: none;
+  border-right: 1px solid #333;
+  font-size: var(--term-tab-font-size, 12px);
+  font-family: Monaco, Menlo, 'Courier New', monospace;
+  user-select: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  outline: none;
+}
+
+:where(.tab:hover) { color: #ccc; }
+:where(.tab[data-active]) {
+  background: #2a2a2a;
+  color: #fff;
+}
+:where(.tab:focus-visible) {
+  box-shadow: inset 0 0 0 1px #4af;
+}
+
+:where(.tabLabel) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:where(.tabUnread) {
+  margin-right: 4px;
+  color: #4af;
+  font-size: 10px;
+}
+
+:where(.tabClose) {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+:where(.tabClose:hover) { opacity: 1; }
+
+:where(.tabAdd) {
+  background: none;
+  border: none;
+  color: #888;
+  cursor: pointer;
+  padding: 0 12px;
+  font-size: calc(var(--term-tab-font-size, 12px) * 1.6);
+  line-height: 1;
+  height: 100%;
+  flex-shrink: 0;
+}
+:where(.tabAdd:hover) { color: #ccc; }
+
+:where(.actions) {
+  grid-area: actions;
+  display: flex;
+  align-items: center;
+}
+
+:where(.settingsButton) {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #888;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  transition: color 120ms;
+}
+:where(.settingsButton:hover) { color: #ccc; }
+
+:where([data-chrome="mac-modern"] [data-focused]) {
+  box-shadow: inset 0 0 0 1px #4af;
+}
+
+:where(.splitter) {
+  background: #2a2a2a;
+  transition: background-color 120ms;
+}
+:where(.splitter:hover),
+:where(.splitter:focus-visible) {
+  background: #4af;
+}

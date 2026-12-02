@@ -425,4 +425,39 @@ describe('Terminal lifecycle', () => {
     expect(countDots()).toBe(0);
     unmount();
   });
+
+  it('changing the chrome prop at runtime does not remount the pane', async () => {
+    let runs = 0;
+    const prog: Program = {
+      name: 'counter',
+      async run(ctx) {
+        runs++;
+        ctx.print(`run #${runs}`);
+        while (!ctx.signal.aborted) await ctx.prompt();
+      },
+    };
+
+    const { container, rerender, unmount } = render(
+      <Terminal chrome="mac-modern" tabs={[{ label: 'sh', program: prog }]} />
+    );
+    await flush();
+    expect(runs).toBe(1);
+    expect(container.textContent).toContain('run #1');
+    expect(
+      container.querySelector('[data-part="window"]')?.getAttribute('data-chrome')
+    ).toBe('mac-modern');
+
+    rerender(
+      <Terminal chrome="mac-classic" tabs={[{ label: 'sh', program: prog }]} />
+    );
+    await flush();
+
+    expect(runs).toBe(1);
+    expect(container.textContent).toContain('run #1');
+    expect(
+      container.querySelector('[data-part="window"]')?.getAttribute('data-chrome')
+    ).toBe('mac-classic');
+
+    unmount();
+  });
 });

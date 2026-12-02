@@ -15,7 +15,7 @@ type Props = {
   tabList: Tab[];
   activeId: string;
   /** Split actually used for rendering. Can be `null` even when the
-   * underlying `useTabs.split` is set — e.g. a narrow wrapper collapses
+   * underlying `useTabs.split` is set, e.g. a narrow wrapper collapses
    * to the focused pane while preserving the split state for later. */
   split: Split;
   activateTab: (id: string) => void;
@@ -34,8 +34,8 @@ const slotOfFn = (activeId: string, split: Split) => (id: string): 'first' | 'se
 };
 
 // Panes stay flat siblings of the grid container across every layout.
-// Moving a pane into a different parent would reset its DOM state —
-// scroll, focus, contentEditable selection — and remount useTerminal.
+// Moving a pane into a different parent would reset its DOM state:
+// scroll, focus, contentEditable selection, and remount useTerminal.
 export const TabPaneGrid = ({
   tabList,
   activeId,
@@ -63,7 +63,8 @@ export const TabPaneGrid = ({
         return (
           <div
             key={tab.id}
-            className={`${styles.paneWrap} ${split && isFocused ? styles.paneFocused : ''}`}
+            className={styles.paneWrap}
+            {...(split && isFocused ? { 'data-focused': '' } : {})}
             style={isVisible ? paneAreaFor(slot!, split) : { display: 'none' }}
             onFocusCapture={() => activateTab(tab.id)}
             onPointerDown={() => activateTab(tab.id)}
@@ -75,7 +76,8 @@ export const TabPaneGrid = ({
       <DropOverlay state={dndOverlayState} />
       {split && (
         <div
-          className={styles.splitter}
+          className={`${styles.splitter} ${split.direction === 'column' ? styles.splitterColumn : ''}`}
+          data-part="splitter"
           role="separator"
           aria-orientation={split.direction === 'row' ? 'vertical' : 'horizontal'}
           aria-valuemin={Math.round(SPLIT_RATIO_MIN * 100)}

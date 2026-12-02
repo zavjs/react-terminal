@@ -1,0 +1,55 @@
+/* Inline embed: no frame. */
+
+:where(.window) {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:where(.titleBar) {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+:where(.controls),
+:where(.title) {
+  display: none;
+}
+
+:where(.tabList) {
+  display: flex;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+:where(.tab) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  outline: none;
+}
+
+:where(.tabClose),
+:where(.tabAdd),
+:where(.settingsButton) {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0 4px;
+  color: inherit;
+}
+
+:where(.actions) {
+  display: flex;
+  align-items: center;
+}

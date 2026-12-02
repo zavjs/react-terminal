@@ -5,8 +5,7 @@ import { resolveTabStyle } from './tabStyle';
 import { useBackgroundServices } from './hooks/useBackgroundServices';
 import { useTabs } from './hooks/useTabs';
 import { SettingsModal } from './components/SettingsModal';
-import { MenuBar } from './components/MenuBar/MenuBar';
-import { TabBar } from './components/TabBar/TabBar';
+import { WindowChrome } from './components/WindowChrome/WindowChrome';
 import { createBus } from './utils/bus';
 import { buildCssVars } from './cssVars';
 import { TerminalPane } from './TerminalPane';
@@ -24,6 +23,8 @@ const Terminal = (props: TerminalProps) => {
     tabs = false,
     initialTree = {},
     services,
+    chrome = 'mac-modern',
+    className,
   } = props;
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -93,53 +94,56 @@ const Terminal = (props: TerminalProps) => {
   const hasTabs = tabs === true || (Array.isArray(tabs) && tabs.length > 0);
   const toggleSettings = () => setSettingsOpen(o => !o);
 
+  const body = hasTabs ? (
+    <TabPaneGrid
+      tabList={tabList}
+      activeId={activeId}
+      split={split}
+      activateTab={activateTab}
+      contentRef={tabContentRef}
+      splitterHandlers={splitterHandlers}
+      dndContentProps={dnd.contentProps}
+      dndOverlayState={dnd.overlayState}
+      renderPane={(tab, isFocused) => (
+        <TerminalPane
+          {...props}
+          tree={sharedTree}
+          onTreeChange={setSharedTree}
+          bus={activeBus}
+          autoStart={tab.program}
+          tabId={tab.id}
+          registry={registry}
+          onTitleChange={(title) => dispatch({ type: 'rename', id: tab.id, label: title })}
+          onOutput={() => dispatch({ type: 'markUnread', id: tab.id })}
+          onExit={() => closeTab(tab.id)}
+          autoFocus={isFocused}
+        />
+      )}
+    />
+  ) : (
+    <TerminalPane {...props} bus={activeBus} />
+  );
+
   return (
-    <div ref={wrapperRef} className={styles.wrapper} style={cssVars} onKeyDown={handleWrapperKeyDown}>
-      {hasTabs ? (
-        <TabBar
-          tabList={tabList}
-          activeId={activeId}
-          tabProps={dnd.tabProps}
-          activateTab={activateTab}
-          closeTab={closeTab}
-          addTab={addTab}
-          hasSettings={hasSettings}
-          onOpenSettings={toggleSettings}
-        />
-      ) : (
-        <MenuBar hasSettings={hasSettings} onOpenSettings={toggleSettings} />
-      )}
-
-      {hasTabs ? (
-        <TabPaneGrid
-          tabList={tabList}
-          activeId={activeId}
-          split={split}
-          activateTab={activateTab}
-          contentRef={tabContentRef}
-          splitterHandlers={splitterHandlers}
-          dndContentProps={dnd.contentProps}
-          dndOverlayState={dnd.overlayState}
-          renderPane={(tab, isFocused) => (
-            <TerminalPane
-              {...props}
-              tree={sharedTree}
-              onTreeChange={setSharedTree}
-              bus={activeBus}
-              autoStart={tab.program}
-              tabId={tab.id}
-              registry={registry}
-              onTitleChange={(title) => dispatch({ type: 'rename', id: tab.id, label: title })}
-              onOutput={() => dispatch({ type: 'markUnread', id: tab.id })}
-              onExit={() => closeTab(tab.id)}
-              autoFocus={isFocused}
-            />
-          )}
-        />
-      ) : (
-        <TerminalPane {...props} bus={activeBus} />
-      )}
-
+    <WindowChrome
+      ref={wrapperRef}
+      preset={chrome}
+      narrow={narrow}
+      className={[styles.wrapper, className].filter(Boolean).join(' ')}
+      style={cssVars}
+      onKeyDown={handleWrapperKeyDown}
+      tabs={{
+        enabled: hasTabs,
+        list: tabList,
+        activeId,
+        activate: activateTab,
+        close: closeTab,
+        add: addTab,
+        dndProps: dnd.tabProps,
+      }}
+      settings={{ enabled: hasSettings, toggle: toggleSettings }}
+    >
+      {body}
       {hasSettings && profiles && profile && onProfileChange && settingsOpen && (
         <SettingsModal
           profiles={profiles}
@@ -148,7 +152,7 @@ const Terminal = (props: TerminalProps) => {
           onClose={() => setSettingsOpen(false)}
         />
       )}
-    </div>
+    </WindowChrome>
   );
 };
 
@@ -157,4 +161,4 @@ export { createBus } from './utils/bus';
 export { resolvePath, getNodeAtPath } from './utils/path';
 export { hyperlink } from './utils/hyperlink';
 export { isDir } from './types';
-export type { TerminalProps, TabConfig, InitialLayout, Command, CommandResult, Tree, TreeNode, FileNode, DirNode, TerminalProfile, CursorStyle, Program, ProgramCtx, Bus, ShellCommandEvent } from './types';
+export type { TerminalProps, TabConfig, InitialLayout, Command, CommandResult, Tree, TreeNode, FileNode, DirNode, TerminalProfile, CursorStyle, Program, ProgramCtx, Bus, ShellCommandEvent, ChromePreset, ChromePart } from './types';

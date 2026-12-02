@@ -120,6 +120,7 @@ const App = () => {
         commands={[transfer]}
         services={services}
         bus={bus}
+        chrome="mac-classic"
         tabs={[
           { label: COMMS_TITLE, key: 'comms', program: comms },
           { label: SHELL_TITLE, key: 'shell' },
