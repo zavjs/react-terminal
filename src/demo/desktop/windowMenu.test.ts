@@ -26,7 +26,7 @@ const mockHandle = (): TerminalHandle => ({
 
 describe('buildWindowMenu', () => {
   it('lists one item per tab with ⌘1, ⌘2, …', () => {
-    const menu = buildWindowMenu(layout(), null);
+    const menu = buildWindowMenu(layout(), () => null);
     const tabItems = menu.items.filter(i => i.id.startsWith('tab:'));
     expect(tabItems.length).toBe(2);
     if (tabItems[0].kind === 'check') expect(tabItems[0].shortcut).toBe('⌘1');
@@ -34,7 +34,7 @@ describe('buildWindowMenu', () => {
   });
 
   it('checks the active tab', () => {
-    const menu = buildWindowMenu(layout(), null);
+    const menu = buildWindowMenu(layout(), () => null);
     const comms = menu.items.find(i => i.id === 'tab:comms')!;
     const shell = menu.items.find(i => i.id === 'tab:shell')!;
     expect(comms.kind === 'check' && comms.checked).toBe(true);
@@ -42,13 +42,13 @@ describe('buildWindowMenu', () => {
   });
 
   it('appends "  •" to unread tab labels', () => {
-    const menu = buildWindowMenu(layout(), null);
+    const menu = buildWindowMenu(layout(), () => null);
     const shell = menu.items.find(i => i.id === 'tab:shell')!;
     expect(shell.kind === 'check' && shell.label.endsWith('  •')).toBe(true);
   });
 
   it('checks Split Side by Side when direction is row', () => {
-    const menu = buildWindowMenu(layout(), null);
+    const menu = buildWindowMenu(layout(), () => null);
     const row = menu.items.find(i => i.id === 'split-row')!;
     const col = menu.items.find(i => i.id === 'split-column')!;
     expect(row.kind === 'check' && row.checked).toBe(true);
@@ -56,7 +56,7 @@ describe('buildWindowMenu', () => {
   });
 
   it('Swap and Unsplit are disabled when there is no split', () => {
-    const menu = buildWindowMenu(layout({ split: null }), null);
+    const menu = buildWindowMenu(layout({ split: null }), () => null);
     const swap = menu.items.find(i => i.id === 'swap')!;
     const unsplit = menu.items.find(i => i.id === 'unsplit')!;
     expect(swap.kind).toBe('disabled');
@@ -64,13 +64,13 @@ describe('buildWindowMenu', () => {
   });
 
   it('Swap and Unsplit are actions when a split exists', () => {
-    const menu = buildWindowMenu(layout(), null);
+    const menu = buildWindowMenu(layout(), () => null);
     const swap = menu.items.find(i => i.id === 'swap')!;
     expect(swap.kind).toBe('action');
   });
 
   it('New Tab is always present with ⌘T', () => {
-    const menu = buildWindowMenu(null, null);
+    const menu = buildWindowMenu(null, () => null);
     const newTab = menu.items.find(i => i.id === 'new-tab')!;
     expect(newTab.kind).toBe('action');
     expect(newTab.kind === 'action' && newTab.shortcut).toBe('⌘T');
@@ -78,7 +78,7 @@ describe('buildWindowMenu', () => {
 
   it('item onSelect routes through the handle', () => {
     const handle = mockHandle();
-    const menu = buildWindowMenu(layout(), handle);
+    const menu = buildWindowMenu(layout(), () => handle);
     const shell = menu.items.find(i => i.id === 'tab:shell')!;
     if (shell.kind === 'check' && shell.onSelect) shell.onSelect();
     expect(handle.focusTab).toHaveBeenCalledWith('shell');
@@ -93,7 +93,7 @@ describe('buildWindowMenu', () => {
   });
 
   it('is safe with null handle (onSelect becomes a no-op)', () => {
-    const menu = buildWindowMenu(layout(), null);
+    const menu = buildWindowMenu(layout(), () => null);
     const shell = menu.items.find(i => i.id === 'tab:shell')!;
     expect(() => {
       if (shell.kind === 'check' && shell.onSelect) shell.onSelect();

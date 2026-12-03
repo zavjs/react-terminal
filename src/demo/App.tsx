@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Terminal, { createBus } from '../terminal';
 import type { TerminalProfile, TerminalHandle, TerminalLayout } from '../terminal';
 import { profiles, defaultProfileKey } from './profiles';
@@ -50,9 +50,11 @@ const App = () => {
 
   const terminalRef = useRef<TerminalHandle>(null);
   const [layout, setLayout] = useState<TerminalLayout | null>(null);
+  // Getter is read at onSelect time, not at render, so the ref is always current.
+  const getHandle = useCallback(() => terminalRef.current, []);
   const windowMenu = useMemo(
-    () => buildWindowMenu(layout, terminalRef.current),
-    [layout],
+    () => buildWindowMenu(layout, getHandle),
+    [layout, getHandle],
   );
 
   // Fire-and-forget: a failing or slow fetch can't block the demo render.

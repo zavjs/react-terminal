@@ -43,6 +43,5 @@ export function useBackgroundServices(
     });
   // Intentionally empty deps: services start once on mount, not on re-render.
   // Lifetime is managed by the registry, not by this effect's cleanup.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
