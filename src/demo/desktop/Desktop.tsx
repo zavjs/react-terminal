@@ -50,14 +50,16 @@ export const Desktop = ({ bus, windowMenu, children }: Props) => {
   return (
     <div className={s.desktop}>
       <MenuBar menus={menus} mission={mission} />
-      <div className={s.terminalSlot}>{children}</div>
-      <div className={s.icons}>
-        <DesktopIcon label="mainframe HD" className={s.icon}>
-          <MainframeHdIcon />
-        </DesktopIcon>
-        <DesktopIcon label="Trash" className={s.icon}>
-          <TrashIcon />
-        </DesktopIcon>
+      <div className={s.body}>
+        <div className={s.terminalSlot}>{children}</div>
+        <div className={s.iconsCol}>
+          <DesktopIcon label="mainframe HD" className={s.icon}>
+            <MainframeHdIcon />
+          </DesktopIcon>
+          <DesktopIcon label="Trash" className={s.icon}>
+            <TrashIcon />
+          </DesktopIcon>
+        </div>
       </div>
     </div>
   );

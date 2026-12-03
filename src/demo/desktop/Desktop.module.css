@@ -21,37 +21,31 @@
 .desktop::before { left: 0; border-top-left-radius: 8px; }
 .desktop::after  { right: 0; border-top-right-radius: 8px; }
 
-.terminalSlot {
+/* Flex body under the menu bar. Terminal and icon column live in their own
+   children so they can never share pixels. */
+.body {
   position: absolute;
-  top: calc(30px + 22px);
-  left: 32px;
-  right: 130px;
-  bottom: 46px;
-  /* Terminal's root wrapper uses flex:1; the slot must be a flex column so
-     the wrapper fills vertically and internal content scrolls instead of
-     pushing the window past the viewport. */
+  top: 30px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 22px 22px 46px 32px;
+  display: flex;
+  align-items: stretch;
+  gap: 24px;
+}
+
+.terminalSlot {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-@media (max-width: 899px) {
-  .terminalSlot {
-    left: 16px;
-    right: 16px;
-    bottom: 16px;
-  }
-  .icons {
-    display: none;
-  }
-}
-
-.icons {
-  position: absolute;
-  top: calc(30px + 24px);
-  right: 22px;
-  width: 84px;
-  bottom: 22px;
+.iconsCol {
+  flex: 0 0 84px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -71,4 +65,16 @@
   padding: 0 3px;
   font: 400 12px/14px Geneva, Inter, sans-serif;
   color: #000;
+}
+
+/* Media queries live at the end of the file so same-specificity overrides
+   win by source order. Below 900px the icon column disappears and the body
+   padding tightens; the bar's phone layout kicks in at a narrower bp (700px). */
+@media (max-width: 899px) {
+  .body {
+    padding: 16px;
+  }
+  .iconsCol {
+    display: none;
+  }
 }
