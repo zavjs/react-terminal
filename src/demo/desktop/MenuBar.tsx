@@ -328,6 +328,9 @@ const DesktopMenu = ({ menus, mission }: Props) => {
   const onTitleKeyDown = (menuId: string) => (e: ReactKeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      // Stop bubble to onBarKeyDown: openFromBar already lands on focus 0,
+      // a parallel focusMove would push it past the first item.
+      e.stopPropagation();
       dispatch({ type: 'openFromBar', menuId });
     }
   };
