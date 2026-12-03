@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
 import { MenuBar } from './MenuBar';
 import type { Menu } from './menus';
@@ -81,8 +81,9 @@ describe('MenuBar: submenu keyboard navigation', () => {
   });
 });
 
-describe('MenuBar: submenu closes when hovering another row of the same menu', () => {
-  it('hovering a sibling row dispatches closeSub and the submenu disappears', () => {
+describe('MenuBar: submenu close-on-sibling-hover with grace period', () => {
+  it('hovering a sibling row schedules a close that fires after the grace period', () => {
+    vi.useFakeTimers();
     const { container } = render(<MenuBar menus={makeMenus()} mission={null} />);
     const nav = container.querySelector('nav')!;
     openWritingAndFocusArchive(nav, container);
@@ -92,6 +93,32 @@ describe('MenuBar: submenu closes when hovering another row of the same menu', (
     const siblings = container.querySelectorAll('[role="menuitem"]');
     const post1 = Array.from(siblings).find(el => el.textContent?.includes('Post 1'))!;
     act(() => { fireEvent.mouseEnter(post1); });
+    // Still open mid-grace: pointer could be sliding to the panel.
+    expect(container.textContent).toContain('Old 1');
+    act(() => { vi.advanceTimersByTime(300); });
     expect(container.textContent).not.toContain('Old 1');
+    vi.useRealTimers();
+  });
+
+  it('entering the submenu panel before the grace timer fires cancels the close', () => {
+    vi.useFakeTimers();
+    const { container } = render(<MenuBar menus={makeMenus()} mission={null} />);
+    const nav = container.querySelector('nav')!;
+    openWritingAndFocusArchive(nav, container);
+    key(nav, 'Enter');
+    expect(container.textContent).toContain('Old 1');
+
+    const siblings = container.querySelectorAll('[role="menuitem"]');
+    const post1 = Array.from(siblings).find(el => el.textContent?.includes('Post 1'))!;
+    act(() => { fireEvent.mouseEnter(post1); });
+
+    // Pointer reaches the submenu panel during the grace window.
+    const submenus = container.querySelectorAll('[role="menu"]');
+    const subPanel = submenus[submenus.length - 1];
+    act(() => { fireEvent.mouseEnter(subPanel); });
+    act(() => { vi.advanceTimersByTime(400); });
+    // Still visible: cancel won.
+    expect(container.textContent).toContain('Old 1');
+    vi.useRealTimers();
   });
 });

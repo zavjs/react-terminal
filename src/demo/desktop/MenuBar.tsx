@@ -39,6 +39,12 @@ type ItemRowProps = {
   subFocus: number;
   subItemRef: (realIndex: number, el: HTMLElement | null) => void;
   onDispatch: (action: MenuAction) => void;
+  /** Schedule a submenu close after a grace period. Sibling rows call this
+   *  on mouseenter so a diagonal pointer path to the submenu doesn't trip
+   *  an immediate close. The submenu's container cancels the timer when the
+   *  pointer arrives. */
+  onScheduleCloseSub: () => void;
+  onCancelCloseSub: () => void;
   onClose: () => void;
   itemRef: (el: HTMLElement | null) => void;
 };
@@ -53,6 +59,8 @@ const ItemRow = ({
   subFocus,
   subItemRef,
   onDispatch,
+  onScheduleCloseSub,
+  onCancelCloseSub,
   onClose,
   itemRef,
 }: ItemRowProps) => {
@@ -76,10 +84,12 @@ const ItemRow = ({
   })();
   const mark = <span className={s.mark}>{markContent}</span>;
 
-  // Hovering any non-submenu row closes a sibling submenu, matching Mac OS 9.
+  // Hovering any non-submenu row schedules a sibling-submenu close after a
+  // grace period. The submenu container cancels it on its own mouseenter so
+  // a diagonal pointer path to the panel doesn't lose the submenu.
   const onMouseEnterCloseSub = item.kind === 'submenu'
     ? undefined
-    : () => onDispatch({ type: 'closeSub' });
+    : onScheduleCloseSub;
 
   if (item.kind === 'disabled') {
     return (
@@ -121,7 +131,10 @@ const ItemRow = ({
       <div
         {...common}
         tabIndex={-1}
-        onMouseEnter={() => onDispatch({ type: 'openSub', itemId: item.id, triggerFocus })}
+        onMouseEnter={() => {
+          onCancelCloseSub();
+          onDispatch({ type: 'openSub', itemId: item.id, triggerFocus });
+        }}
         ref={itemRef as (el: HTMLDivElement | null) => void}
         style={{ position: 'relative' }}
       >
@@ -129,7 +142,7 @@ const ItemRow = ({
         <span className={s.label}>{item.label}</span>
         <span className={s.shortcut}>▸</span>
         {open && subItems && (
-          <div className={s.submenu} role="menu">
+          <div className={s.submenu} role="menu" onMouseEnter={onCancelCloseSub}>
             {subItems.map((sub, si) => (
               <ItemRow
                 key={sub.id}
@@ -142,6 +155,8 @@ const ItemRow = ({
                 subFocus={-1}
                 subItemRef={() => {}}
                 onDispatch={onDispatch}
+                onScheduleCloseSub={onCancelCloseSub}
+                onCancelCloseSub={onCancelCloseSub}
                 onClose={onClose}
                 itemRef={(el) => subItemRef(si, el)}
               />
@@ -203,6 +218,26 @@ const DesktopMenu = ({ menus, mission }: Props) => {
   );
 
   const close = useCallback(() => dispatch({ type: 'close' }), []);
+
+  // Grace period for submenu close: a sibling-row mouseenter arms a timer the
+  // submenu panel cancels when the pointer arrives. Without this the pointer's
+  // diagonal path from the trigger label to the panel would clip a sibling
+  // and lose the submenu.
+  const closeSubTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelCloseSub = useCallback(() => {
+    if (closeSubTimer.current !== null) {
+      clearTimeout(closeSubTimer.current);
+      closeSubTimer.current = null;
+    }
+  }, []);
+  const scheduleCloseSub = useCallback(() => {
+    cancelCloseSub();
+    closeSubTimer.current = setTimeout(() => {
+      closeSubTimer.current = null;
+      dispatch({ type: 'closeSub' });
+    }, 180);
+  }, [cancelCloseSub]);
+  useEffect(() => () => cancelCloseSub(), [cancelCloseSub]);
 
   // Move DOM focus to track reducer state: submenu takes priority when open.
   useEffect(() => {
@@ -356,6 +391,8 @@ const DesktopMenu = ({ menus, mission }: Props) => {
                     else subItemRefs.current.delete(ri);
                   }}
                   onDispatch={dispatch}
+                  onScheduleCloseSub={scheduleCloseSub}
+                  onCancelCloseSub={cancelCloseSub}
                   onClose={close}
                   itemRef={(el) => {
                     if (el) itemRefs.current.set(i, el);
