@@ -4,7 +4,9 @@
   left: 0;
   right: 0;
   height: 30px;
-  z-index: 1000;
+  /* Must sit above the full-viewport scrim (z-index 1000) or the brand
+     button would stop receiving taps while the menu is open. */
+  z-index: 1001;
   background: #DDDDDD;
   border-bottom: 1px solid #000;
   box-shadow: inset 0 1px #FFFFFF;
