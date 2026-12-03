@@ -158,6 +158,25 @@ describe('PhoneMenu rendering', () => {
   });
 });
 
+describe('PhoneMenu keyboard accessibility', () => {
+  it('rows render with tabIndex=0 so Tab can reach them', () => {
+    const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
+    act(() => { fireEvent.click(container.querySelector('button[aria-haspopup="menu"]')!); });
+    const rows = container.querySelectorAll('[role="menu"] [role="menuitem"], [role="menu"] [role="menuitemcheckbox"]');
+    expect(rows.length).toBeGreaterThan(0);
+    rows.forEach(row => {
+      if (row.getAttribute('aria-disabled') === 'true') return;
+      expect(row.getAttribute('tabindex')).toBe('0');
+    });
+  });
+
+  it('opening the menu moves focus to its first row', () => {
+    const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
+    act(() => { fireEvent.click(container.querySelector('button[aria-haspopup="menu"]')!); });
+    expect(document.activeElement?.textContent).toContain('Henri Zavareze');
+  });
+});
+
 describe('PhoneMenu Escape closes submenus inside-out', () => {
   it('Escape in a nested path collapses one level, then closes', () => {
     const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);

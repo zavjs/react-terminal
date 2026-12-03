@@ -57,13 +57,12 @@ type RowProps = {
   item: MenuItem;
   level: number;
   expanded: boolean;
-  focused: boolean;
   onActivate: () => void;
   onClose: () => void;
   itemRef?: (el: HTMLElement | null) => void;
 };
 
-const Row = ({ item, level, expanded, focused, onActivate, onClose, itemRef }: RowProps) => {
+const Row = ({ item, level, expanded, onActivate, onClose, itemRef }: RowProps) => {
   if (item.kind === 'separator') {
     return <hr role="separator" className={s.separator} />;
   }
@@ -73,7 +72,6 @@ const Row = ({ item, level, expanded, focused, onActivate, onClose, itemRef }: R
   const common = {
     role: item.kind === 'check' ? 'menuitemcheckbox' as const : 'menuitem' as const,
     className,
-    'data-focused': focused ? 'true' : undefined,
     'aria-disabled': item.kind === 'disabled' ? true : undefined,
     'aria-checked': item.kind === 'check' ? item.checked : undefined,
     'aria-expanded': item.kind === 'submenu' ? expanded : undefined,
@@ -99,7 +97,7 @@ const Row = ({ item, level, expanded, focused, onActivate, onClose, itemRef }: R
         target="_blank"
         rel="noopener noreferrer"
         onClick={onClose}
-        tabIndex={focused ? 0 : -1}
+        tabIndex={0}
         ref={itemRef as (el: HTMLAnchorElement | null) => void}
       >
         {mark}<span className={s.label}>{item.label}</span>{ann}
@@ -112,7 +110,7 @@ const Row = ({ item, level, expanded, focused, onActivate, onClose, itemRef }: R
         type="button"
         {...common}
         onClick={onActivate}
-        tabIndex={focused ? 0 : -1}
+        tabIndex={0}
         ref={itemRef as (el: HTMLButtonElement | null) => void}
       >
         {mark}<span className={s.label}>{item.label}</span>{ann}
@@ -129,7 +127,7 @@ const Row = ({ item, level, expanded, focused, onActivate, onClose, itemRef }: R
         else if (item.kind === 'check' && item.onSelect) item.onSelect();
         onClose();
       }}
-      tabIndex={focused ? 0 : -1}
+      tabIndex={0}
       ref={itemRef as (el: HTMLButtonElement | null) => void}
     >
       {mark}<span className={s.label}>{item.label}</span>{ann}
@@ -167,7 +165,6 @@ const RowList = ({ items, level, path, dispatch, onClose }: RowListProps) => {
               item={item}
               level={level}
               expanded={expanded}
-              focused={false}
               onActivate={() => dispatch({ type: 'toggleAt', level, id: item.id })}
               onClose={onClose}
             />
@@ -190,6 +187,18 @@ const RowList = ({ items, level, path, dispatch, onClose }: RowListProps) => {
 export const PhoneMenu = ({ menus, mission }: Props) => {
   const [state, dispatch] = useReducer(phoneReducer, initial);
   const brandRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Opening the menu moves focus to its first row so Tab lands inside it and
+  // screen readers announce the row immediately. Arrow-key traversal isn't
+  // speced for phones; native Tab order handles the rest.
+  useEffect(() => {
+    if (!state.open) return;
+    const first = menuRef.current?.querySelector<HTMLElement>(
+      '[role="menuitem"]:not([aria-disabled="true"]), [role="menuitemcheckbox"]:not([aria-disabled="true"])',
+    );
+    first?.focus();
+  }, [state.open]);
 
   // Escape anywhere on the page closes the menu and returns focus to the brand.
   useEffect(() => {
@@ -249,7 +258,7 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
             className={s.scrim}
             onClick={close}
           />
-          <div role="menu" className={s.menu}>
+          <div role="menu" className={s.menu} ref={menuRef}>
             <RowList
               items={topLevelItems}
               level={0}
