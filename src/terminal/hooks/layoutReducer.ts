@@ -112,6 +112,12 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
       const { key, nextCounter } = nextGeneratedKey(state.issuedKeys, state.keyCounter);
       const nextIssued = new Set(state.issuedKeys);
       nextIssued.add(key);
+      // When a split is open, a plain focus change would leave the new tab
+      // hidden. Replace the slot that currently holds activeId so the new tab
+      // actually renders — the same rule `activate` uses for hidden targets.
+      const nextSplit = state.split && !state.narrow
+        ? replaceSlot(state.split, state.activeId, action.id)
+        : state.split;
       return {
         ...state,
         tabList: [
@@ -119,6 +125,7 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
           { id: action.id, key, label, program: action.program },
         ],
         activeId: action.id,
+        split: nextSplit,
         tabCounter: state.tabCounter + 1,
         keyCounter: nextCounter,
         issuedKeys: nextIssued,

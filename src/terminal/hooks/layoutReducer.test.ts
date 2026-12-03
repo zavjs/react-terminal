@@ -88,6 +88,21 @@ describe('addTab and rename', () => {
     expect(next.tabCounter).toBe(5);
   });
 
+  it('addTab under a split replaces the active slot so the new tab is visible', () => {
+    const s = baseState({ split: rowSplit('A', 'B') });
+    const next = layoutReducer(s, { type: 'addTab', id: 'X' });
+    expect(next.activeId).toBe('X');
+    // A was active and sat in `first`; it is now replaced by X.
+    expect(next.split).toEqual({ first: 'X', second: 'B', direction: 'row', ratio: 0.5 });
+  });
+
+  it('addTab under narrow does not touch the split, since only the active pane shows anyway', () => {
+    const s = baseState({ split: rowSplit('A', 'B'), narrow: true });
+    const next = layoutReducer(s, { type: 'addTab', id: 'X' });
+    expect(next.split).toEqual(s.split);
+    expect(next.activeId).toBe('X');
+  });
+
   it('addTab generates a tab-<n> key and increments the key counter', () => {
     const s = baseState();
     const next = layoutReducer(s, { type: 'addTab', id: 'X' });
