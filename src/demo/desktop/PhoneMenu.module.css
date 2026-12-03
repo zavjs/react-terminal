@@ -1,0 +1,145 @@
+.bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 30px;
+  z-index: 1000;
+  background: #DDDDDD;
+  border-bottom: 1px solid #000;
+  box-shadow: inset 0 1px #FFFFFF;
+  padding: 0 10px;
+  color: #000;
+  font: 700 14px/30px Charcoal, ChicagoFLF, Chicago, Inter, sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0 4px;
+  height: 30px;
+  cursor: default;
+}
+
+.brand[aria-expanded='true'] {
+  background: #3350BB;
+  color: #fff;
+}
+
+.brandCaret {
+  font-size: 9px;
+  margin-left: 2px;
+}
+
+.mission {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+}
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: default;
+}
+
+.menu {
+  position: fixed;
+  top: 30px;
+  left: 8px;
+  right: 8px;
+  z-index: 1001;
+  max-height: calc(100dvh - 30px - 16px);
+  overflow-y: auto;
+  background: #DDDDDD;
+  border: 1px solid #000;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.4);
+  padding: 3px 0;
+  font: 700 12px/18px Charcoal, ChicagoFLF, Chicago, Inter, sans-serif;
+  color: #000;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #000;
+  text-decoration: none;
+  font: inherit;
+  cursor: default;
+  min-height: 32px;
+  padding: 0 16px 0 2px;
+  text-align: left;
+}
+
+.row[data-focused='true'] {
+  background: #3350BB;
+  color: #fff;
+  outline: none;
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background: #3350BB;
+    color: #fff;
+  }
+}
+
+.row:active {
+  background: #3350BB;
+  color: #fff;
+}
+
+.row[aria-disabled='true'] {
+  color: #8A8A8A;
+}
+
+.row[aria-disabled='true']:active {
+  background: transparent;
+  color: #8A8A8A;
+}
+
+.mark {
+  width: 16px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.label {
+  flex: 1;
+}
+
+.annotation {
+  margin-left: auto;
+  padding-left: 16px;
+  font-size: 11px;
+}
+
+/* Indentation per nesting level. Three-level cap is enough for the current
+   menu shape (Writing > Archive > post). */
+.lvl1 { padding-left: 20px; }
+.lvl2 { padding-left: 38px; }
+
+.separator {
+  border: 0;
+  border-top: 1px solid #9A9A9A;
+  border-bottom: 1px solid #FFFFFF;
+  margin: 3px 0;
+}

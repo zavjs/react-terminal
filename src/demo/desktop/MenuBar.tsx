@@ -5,6 +5,8 @@ import type { Menu, MenuItem } from './menus';
 import { Identicon } from './Identicon';
 import { Clock } from './Clock';
 import { MissionStatus } from './MissionStatus';
+import { PhoneMenu } from './PhoneMenu';
+import { useMediaQuery } from './useMediaQuery';
 import type { MissionProgress } from '../heist/mission';
 import s from './MenuBar.module.css';
 
@@ -174,6 +176,12 @@ const ItemRow = ({
 };
 
 export const MenuBar = ({ menus, mission }: Props) => {
+  const isPhone = useMediaQuery('(max-width: 699px)');
+  if (isPhone) return <PhoneMenu menus={menus} mission={mission} />;
+  return <DesktopMenu menus={menus} mission={mission} />;
+};
+
+const DesktopMenu = ({ menus, mission }: Props) => {
   const [state, dispatch] = useReducer(menuReducer, initialMenuState);
   const itemRefs = useRef<Map<number, HTMLElement>>(new Map());
   const subItemRefs = useRef<Map<number, HTMLElement>>(new Map());
