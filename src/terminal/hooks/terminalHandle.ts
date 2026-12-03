@@ -57,7 +57,9 @@ export const createTerminalHandle = ({
       };
       const next = layoutReducer(current, action);
       if (next === current) return '';
-      const key = `tab-${current.keyCounter}`;
+      // Read the key the reducer actually assigned — it may skip past
+      // explicit `tab-<n>` entries to avoid collisions.
+      const key = next.tabList[next.tabList.length - 1].key;
       stateRef.current = next;
       dispatchRef.current(action);
       return key;
