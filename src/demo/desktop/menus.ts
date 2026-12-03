@@ -68,10 +68,12 @@ const buildHenri = ({ copyEmail, emailCopied }: BuildArgs): Menu => ({
 const buildProjects = (): Menu => ({
   id: 'projects',
   title: 'Projects',
+  // Shortcuts omitted: ⌘1..⌘9 are reserved for the Window menu's tab switcher,
+  // so a Mac would never show them twice.
   items: [
-    { kind: 'link', id: 'react-terminal', label: 'react-terminal', href: REACT_TERMINAL_URL, shortcut: '⌘1' },
-    { kind: 'link', id: 'pixel-avatar', label: 'Pixel Avatar Animator', href: PIXEL_AVATAR_URL, shortcut: '⌘2' },
-    { kind: 'check', id: 'heist', label: 'The Heist', shortcut: '⌘3', checked: true },
+    { kind: 'link', id: 'react-terminal', label: 'react-terminal', href: REACT_TERMINAL_URL },
+    { kind: 'link', id: 'pixel-avatar', label: 'Pixel Avatar Animator', href: PIXEL_AVATAR_URL },
+    { kind: 'check', id: 'heist', label: 'The Heist', checked: true },
     sep('sep-1'),
     { kind: 'link', id: 'all-projects', label: 'All Projects on GitHub…', href: GITHUB_URL },
   ],
@@ -91,8 +93,12 @@ const buildWriting = ({ posts }: BuildArgs): Menu => {
     });
   }
 
-  if (items.length > 0) items.push(sep('sep-1'));
-  items.push({ kind: 'link', id: 'all-posts', label: 'All Posts…', href: SITE_URL });
+  // "All Posts…" dropped: Archive already lists every older post as a direct
+  // link, so a bare link to the site index was redundant. Users reach the
+  // site from the Links menu.
+  if (items.length === 0) {
+    items.push({ kind: 'link', id: 'all-posts', label: 'All Posts…', href: SITE_URL });
+  }
 
   return { id: 'writing', title: 'Writing', items };
 };

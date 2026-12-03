@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { buildMenus, MAX_RECENT_POSTS, type Menu, type MenuPost } from './menus';
+import { buildMenus, MAX_RECENT_POSTS, type Menu, type MenuItem, type MenuPost } from './menus';
+import { buildWindowMenu } from './windowMenu';
+import type { TerminalLayout } from '../../terminal';
 
 const noop = () => {};
 
@@ -54,6 +56,43 @@ describe('buildMenus: Projects', () => {
     expect(heist.kind).toBe('check');
     expect(heist.kind === 'check' ? heist.checked : false).toBe(true);
   });
+
+  it('does not define its own ⌘1..⌘3 shortcuts (reserved for the Window tab switcher)', () => {
+    const projects = findMenu(buildMenus(defaultArgs()), 'projects');
+    projects.items.forEach(item => {
+      if ('shortcut' in item && item.shortcut) {
+        expect(item.shortcut.startsWith('⌘')).toBe(false);
+      }
+    });
+  });
+});
+
+describe('buildMenus: no shortcut appears twice across all menus', () => {
+  const walk = (items: readonly MenuItem[]): string[] => {
+    const out: string[] = [];
+    for (const item of items) {
+      if ('shortcut' in item && item.shortcut) out.push(item.shortcut);
+      if (item.kind === 'submenu') out.push(...walk(item.items));
+    }
+    return out;
+  };
+
+  const layout = (tabs: number): TerminalLayout => ({
+    tabs: Array.from({ length: tabs }, (_, i) => ({
+      key: `t${i}`, label: `Tab ${i}`, active: i === 0, visible: true, unread: false,
+    })),
+    activeTab: 't0',
+    split: null,
+    narrow: false,
+  });
+
+  it('with a Window menu listing several tabs, every ⌘-shortcut is unique', () => {
+    const windowMenu = buildWindowMenu(layout(4), () => null);
+    const menus = buildMenus({ ...defaultArgs(), windowMenu });
+    const shortcuts = menus.flatMap(m => walk(m.items)).filter(s => s.startsWith('⌘'));
+    const dupes = shortcuts.filter((s, i) => shortcuts.indexOf(s) !== i);
+    expect(dupes).toEqual([]);
+  });
 });
 
 describe('buildMenus: Writing', () => {
@@ -62,7 +101,7 @@ describe('buildMenus: Writing', () => {
     expect(writing.items.map(i => i.id)).toEqual(['all-posts']);
   });
 
-  it('with 14 posts, lists the five newest and hides the rest in Archive ▸', () => {
+  it('with 14 posts, lists the five newest and hides the rest in Archive ▸ (no All Posts…)', () => {
     const posts: MenuPost[] = Array.from({ length: 14 }, (_, i) => ({
       title: `Post ${i}`,
       url: `https://example.test/${i}`,
@@ -74,6 +113,19 @@ describe('buildMenus: Writing', () => {
     const archive = writing.items.find(i => i.id === 'archive');
     expect(archive).toBeDefined();
     expect(archive && archive.kind === 'submenu' ? archive.items.length : 0).toBe(9);
+    // All Posts… is deduplicated: Archive covers the same ground.
+    expect(writing.items.find(i => i.id === 'all-posts')).toBeUndefined();
+  });
+
+  it('with fewer than 5 posts, lists them all, no Archive, no All Posts…', () => {
+    const posts: MenuPost[] = [
+      { title: 'A', url: 'https://x/a', year: '2025' },
+      { title: 'B', url: 'https://x/b', year: '2024' },
+    ];
+    const writing = findMenu(buildMenus({ ...defaultArgs(), posts }), 'writing');
+    expect(writing.items.filter(i => i.kind === 'link' && i.id.startsWith('recent:')).length).toBe(2);
+    expect(writing.items.find(i => i.id === 'archive')).toBeUndefined();
+    expect(writing.items.find(i => i.id === 'all-posts')).toBeUndefined();
   });
 
   it('post items carry year in the shortcut column and are favicon-flagged', () => {
