@@ -2,6 +2,7 @@ import type { Tab, Split } from '../split/types';
 import { SPLIT_RATIO_MIN, SPLIT_RATIO_MAX } from '../split/constants';
 import type { DropAction } from '../split/dropAction';
 import type { Program } from '../types';
+import { nextGeneratedKey } from './tabKeys';
 
 export type LayoutState = {
   tabList: Tab[];
@@ -101,7 +102,10 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
 
     case 'addTab': {
       const label = action.label ?? `Terminal ${state.tabCounter}`;
-      const key = `tab-${state.keyCounter}`;
+      // Skip any tab-<n> already in use, including an explicitly-configured
+      // key like `tab-3` that would otherwise collide with the counter.
+      const used = new Set(state.tabList.map(t => t.key));
+      const { key, nextCounter } = nextGeneratedKey(used, state.keyCounter);
       return {
         ...state,
         tabList: [
@@ -110,7 +114,7 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
         ],
         activeId: action.id,
         tabCounter: state.tabCounter + 1,
-        keyCounter: state.keyCounter + 1,
+        keyCounter: nextCounter,
       };
     }
 

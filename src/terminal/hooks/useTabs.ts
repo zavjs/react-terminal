@@ -4,6 +4,7 @@ import { nanoid } from 'nanoid';
 import type { TabConfig, InitialLayout } from '../types';
 import type { Tab, Split } from '../split/types';
 import { resolveInitialLayout } from '../split/resolveInitialLayout';
+import { seedTabKeys } from './tabKeys';
 import {
   layoutReducer,
   visibleIdsOf,
@@ -38,22 +39,22 @@ export type UseTabsReturn = {
 
 export const useTabs = ({ tabs, initialLayout, registry }: UseTabsArgs): UseTabsReturn => {
   const initial = useMemo<LayoutState>(() => {
-    const seededTabs: Tab[] = Array.isArray(tabs) && tabs.length > 0
-      ? tabs.map((cfg, idx) => ({
-          id: nanoid(),
-          key: cfg.key ?? `tab-${idx}`,
-          label: cfg.label,
-          program: cfg.program,
-        }))
-      : [{ id: nanoid(), key: 'tab-0', label: 'Terminal 1' }];
+    const inputs = Array.isArray(tabs) && tabs.length > 0
+      ? tabs.map(cfg => ({ id: nanoid(), cfg, label: cfg.label }))
+      : [{ id: nanoid(), label: 'Terminal 1' }];
+    const seeded = seedTabKeys(inputs);
+    if (import.meta.env.DEV && seeded.duplicates.length > 0) {
+      const dupes = Array.from(new Set(seeded.duplicates)).join(', ');
+      console.warn(`[react-terminal] Duplicate tab keys in TabConfig: ${dupes}. Kept the first, generated keys for the rest.`);
+    }
     const seededConfigs = Array.isArray(tabs) ? tabs : undefined;
-    const { activeId, split } = resolveInitialLayout(seededTabs, seededConfigs, initialLayout);
+    const { activeId, split } = resolveInitialLayout(seeded.tabs, seededConfigs, initialLayout);
     return {
-      tabList: seededTabs,
+      tabList: seeded.tabs,
       activeId,
       split,
       tabCounter: 2,
-      keyCounter: seededTabs.length,
+      keyCounter: seeded.keyCounter,
       narrow: false,
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
