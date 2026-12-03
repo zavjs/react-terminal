@@ -11,6 +11,10 @@ export type LayoutState = {
   tabCounter: number;
   /** Monotonic counter feeding generated tab keys. Never reused. */
   keyCounter: number;
+  /** Every key ever issued in this session, live or closed. Guards against
+   *  reuse after a close: scanning `tabList` alone would let a closed key
+   *  reappear in snapshots and confuse any external map keyed on it. */
+  issuedKeys: ReadonlySet<string>;
   narrow: boolean;
 };
 
@@ -102,10 +106,12 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
 
     case 'addTab': {
       const label = action.label ?? `Terminal ${state.tabCounter}`;
-      // Skip any tab-<n> already in use, including an explicitly-configured
-      // key like `tab-3` that would otherwise collide with the counter.
-      const used = new Set(state.tabList.map(t => t.key));
-      const { key, nextCounter } = nextGeneratedKey(used, state.keyCounter);
+      // Skip every key ever issued in this session, not just the live ones.
+      // Scanning `tabList` alone would let a key reappear after its tab was
+      // closed, breaking the session-wide "never reused" guarantee.
+      const { key, nextCounter } = nextGeneratedKey(state.issuedKeys, state.keyCounter);
+      const nextIssued = new Set(state.issuedKeys);
+      nextIssued.add(key);
       return {
         ...state,
         tabList: [
@@ -115,6 +121,7 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
         activeId: action.id,
         tabCounter: state.tabCounter + 1,
         keyCounter: nextCounter,
+        issuedKeys: nextIssued,
       };
     }
 
