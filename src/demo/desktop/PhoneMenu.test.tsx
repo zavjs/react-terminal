@@ -138,6 +138,21 @@ describe('PhoneMenu keyboard accessibility', () => {
 });
 
 describe('PhoneMenu Escape closes submenus inside-out', () => {
+  it('Escape inside a submenu returns focus to the surviving trigger', () => {
+    const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
+    act(() => { fireEvent.click(container.querySelector('button[aria-haspopup="menu"]')!); });
+    const findByLabel = (label: string) =>
+      Array.from(container.querySelectorAll('button')).find(b => b.textContent?.startsWith(label))!;
+    act(() => { fireEvent.click(findByLabel('Writing')); });
+    act(() => { fireEvent.click(findByLabel('Archive')); });
+    // Move focus into the submenu to simulate a keyboard user who tabbed to "Old 1".
+    const old1 = Array.from(container.querySelectorAll('a')).find(a => a.textContent?.includes('Old 1'))!;
+    act(() => { (old1 as HTMLElement).focus(); });
+    expect(document.activeElement).toBe(old1);
+    act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
+    expect(document.activeElement?.textContent).toContain('Archive');
+  });
+
   it('Escape in a nested path collapses one level, then closes', () => {
     const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
     act(() => { fireEvent.click(container.querySelector('button[aria-haspopup="menu"]')!); });

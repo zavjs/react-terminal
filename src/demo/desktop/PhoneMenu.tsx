@@ -49,6 +49,7 @@ const Row = ({ item, level, expanded, onActivate, onClose, itemRef }: RowProps) 
     'aria-disabled': item.kind === 'disabled' ? true : undefined,
     'aria-checked': item.kind === 'check' ? item.checked : undefined,
     'aria-expanded': item.kind === 'submenu' ? expanded : undefined,
+    'data-item-id': item.id,
   };
   const mark = <span className={s.mark}>{renderMark(item)}</span>;
   const annotation = annotationOf(item);
@@ -162,6 +163,10 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
   const [state, dispatch] = useReducer(phoneMenuReducer, initialPhoneMenuState);
   const brandRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  // Carries the id of the row that should take focus after a collapse so the
+  // keyboard user doesn't lose their position when Escape removes the focused
+  // link under an expanded submenu.
+  const focusAfterCollapseRef = useRef<string | null>(null);
 
   // Opening the menu moves focus to its first row so Tab lands inside it and
   // screen readers announce the row immediately. Arrow-key traversal isn't
@@ -180,6 +185,9 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (state.path.length > 0) {
+        // Target id for the next commit: the trigger whose panel is being
+        // collapsed. The post-render effect below focuses that row.
+        focusAfterCollapseRef.current = state.path[state.path.length - 1];
         dispatch({ type: 'collapseFrom', level: state.path.length - 1 });
       } else {
         dispatch({ type: 'close' });
@@ -189,6 +197,18 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [state.open, state.path.length]);
+
+  // After a collapse, focus the surviving trigger so the keyboard position is
+  // kept. Runs on every path change; a null target is a no-op.
+  useEffect(() => {
+    const target = focusAfterCollapseRef.current;
+    if (!target || !state.open) return;
+    focusAfterCollapseRef.current = null;
+    const el = menuRef.current?.querySelector<HTMLElement>(
+      `[data-item-id="${CSS.escape(target)}"]`,
+    );
+    el?.focus();
+  }, [state.path, state.open]);
 
   const close = () => dispatch({ type: 'close' });
 
