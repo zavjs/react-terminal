@@ -39,9 +39,11 @@ const Dot = ({ state }: { state: Visual['state'] }) => {
       </svg>
     );
   }
+  // Not-started: gray hollow ring. Black would read as unread/urgent and red
+  // would read as error; etched-separator gray matches "quiet / pending".
   return (
     <svg width={12} height={12} viewBox="0 0 12 12" aria-hidden>
-      <circle cx={6} cy={6} r={4.5} fill="none" stroke="#000" strokeWidth={1.5} />
+      <circle cx={6} cy={6} r={4.5} fill="none" stroke="#9A9A9A" strokeWidth={1.5} />
     </svg>
   );
 };
