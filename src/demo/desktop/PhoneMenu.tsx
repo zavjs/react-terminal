@@ -3,41 +3,15 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Menu, MenuItem } from './menus';
 import { Identicon } from './Identicon';
 import { MissionStatus } from './MissionStatus';
+import {
+  phoneMenuReducer,
+  initialPhoneMenuState,
+  type PhoneMenuAction,
+} from './phoneMenuState';
 import type { MissionProgress } from '../heist/mission';
 import s from './PhoneMenu.module.css';
 
 type Props = { menus: Menu[]; mission: MissionProgress | null };
-
-// Local accordion state. A path is a list of ids identifying the open row
-// at each nesting level (level 0 = top-level menu, level 1 = submenu, ...).
-type PhoneState = { open: boolean; path: string[] };
-type PhoneAction =
-  | { type: 'open' }
-  | { type: 'close' }
-  | { type: 'toggleAt'; level: number; id: string }
-  | { type: 'collapseFrom'; level: number };
-
-const initial: PhoneState = { open: false, path: [] };
-
-const phoneReducer = (state: PhoneState, action: PhoneAction): PhoneState => {
-  switch (action.type) {
-    case 'open':  return state.open ? state : { open: true, path: [] };
-    case 'close': return state.open || state.path.length > 0 ? initial : state;
-    case 'toggleAt': {
-      // Expanding a row collapses any deeper rows and any sibling at the
-      // same level — only one open per level.
-      const current = state.path[action.level];
-      if (current === action.id) {
-        return { ...state, path: state.path.slice(0, action.level) };
-      }
-      return { ...state, path: [...state.path.slice(0, action.level), action.id] };
-    }
-    case 'collapseFrom': {
-      if (state.path.length <= action.level) return state;
-      return { ...state, path: state.path.slice(0, action.level) };
-    }
-  }
-};
 
 const renderMark = (item: MenuItem) => {
   if (item.kind === 'check' && item.checked) return '✓';
@@ -149,7 +123,7 @@ type RowListProps = {
   items: MenuItem[];
   level: number;
   path: string[];
-  dispatch: (a: PhoneAction) => void;
+  dispatch: (a: PhoneMenuAction) => void;
   onClose: () => void;
 };
 
@@ -185,7 +159,7 @@ const RowList = ({ items, level, path, dispatch, onClose }: RowListProps) => {
 };
 
 export const PhoneMenu = ({ menus, mission }: Props) => {
-  const [state, dispatch] = useReducer(phoneReducer, initial);
+  const [state, dispatch] = useReducer(phoneMenuReducer, initialPhoneMenuState);
   const brandRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -273,6 +247,3 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
   );
 };
 
-export const phoneReducerForTest = phoneReducer;
-export const phoneInitialForTest = initial;
-export type PhoneStateForTest = PhoneState;

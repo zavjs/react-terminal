@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
-import { PhoneMenu, phoneReducerForTest, phoneInitialForTest, type PhoneStateForTest } from './PhoneMenu';
+import { PhoneMenu } from './PhoneMenu';
 import { MenuBar } from './MenuBar';
 import type { Menu } from './menus';
 
@@ -46,46 +46,6 @@ const setMatchMedia = (matches: boolean) => {
     }),
   });
 };
-
-describe('phoneReducer', () => {
-  it('open() opens the menu with an empty path', () => {
-    const next = phoneReducerForTest(phoneInitialForTest, { type: 'open' });
-    expect(next.open).toBe(true);
-    expect(next.path).toEqual([]);
-  });
-
-  it('toggleAt(level=0, id) sets the path at level 0', () => {
-    const next = phoneReducerForTest({ open: true, path: [] }, { type: 'toggleAt', level: 0, id: 'writing' });
-    expect(next.path).toEqual(['writing']);
-  });
-
-  it('toggleAt replaces a sibling at the same level (only one open per level)', () => {
-    const next = phoneReducerForTest({ open: true, path: ['writing'] }, { type: 'toggleAt', level: 0, id: 'projects' });
-    expect(next.path).toEqual(['projects']);
-  });
-
-  it('toggleAt on the already-open id collapses it', () => {
-    const next = phoneReducerForTest({ open: true, path: ['writing'] }, { type: 'toggleAt', level: 0, id: 'writing' });
-    expect(next.path).toEqual([]);
-  });
-
-  it('nested toggleAt builds a path two levels deep', () => {
-    let s: PhoneStateForTest = { open: true, path: [] };
-    s = phoneReducerForTest(s, { type: 'toggleAt', level: 0, id: 'writing' });
-    s = phoneReducerForTest(s, { type: 'toggleAt', level: 1, id: 'archive' });
-    expect(s.path).toEqual(['writing', 'archive']);
-  });
-
-  it('collapseFrom(level) drops everything at and below that level', () => {
-    const next = phoneReducerForTest({ open: true, path: ['writing', 'archive'] }, { type: 'collapseFrom', level: 1 });
-    expect(next.path).toEqual(['writing']);
-  });
-
-  it('close() resets to initial', () => {
-    const next = phoneReducerForTest({ open: true, path: ['writing', 'archive'] }, { type: 'close' });
-    expect(next).toEqual(phoneInitialForTest);
-  });
-});
 
 describe('PhoneMenu rendering', () => {
   it('bar shows identicon, name and mission; other menu titles are not rendered', () => {
