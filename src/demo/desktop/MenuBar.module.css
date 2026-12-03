@@ -104,14 +104,18 @@
   background: transparent;
   width: 100%;
   text-align: left;
-  color: inherit;
+  /* Explicit color prevents a hovered submenu trigger from bleeding white
+     into every child item via inheritance. */
+  color: #000;
   text-decoration: none;
   font: inherit;
   cursor: default;
 }
 
-.item[data-focused='true'],
-.item:hover {
+/* Hover must not cross into a nested submenu: only match when the pointer is
+   over this element and no descendant is also hovered. */
+.item:hover:not(:has(.item:hover)),
+.item[data-focused='true'] {
   background: #3350BB;
   color: #fff;
   outline: none;

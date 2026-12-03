@@ -1,6 +1,6 @@
-import { useReducer, useEffect, useRef, useCallback } from 'react';
+import { useReducer, useEffect, useMemo, useRef, useCallback } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
-import { menuReducer, initialMenuState, type MenuState, type MenuAction } from './menuState';
+import { menuReducer, initialMenuState, type MenuAction } from './menuState';
 import type { Menu, MenuItem } from './menus';
 import { Identicon } from './Identicon';
 import { Clock } from './Clock';
@@ -26,13 +26,34 @@ const neighborMenu = (menus: Menu[], currentId: string, delta: 1 | -1): string =
 type ItemRowProps = {
   item: MenuItem;
   focused: boolean;
+  /** Current sub-trigger id when this row's parent is the open menu. Only
+   *  used by submenu rows to decide whether their panel is open. */
   openSub: string | null;
+  /** This row's focusable position within its parent menu, needed so the
+   *  submenu opener can tell the reducer where to restore focus on close. */
+  triggerFocus: number;
+  subItems: MenuItem[] | null;
+  subFocusables: number[];
+  subFocus: number;
+  subItemRef: (realIndex: number, el: HTMLElement | null) => void;
   onDispatch: (action: MenuAction) => void;
   onClose: () => void;
   itemRef: (el: HTMLElement | null) => void;
 };
 
-const ItemRow = ({ item, focused, openSub, onDispatch, onClose, itemRef }: ItemRowProps) => {
+const ItemRow = ({
+  item,
+  focused,
+  openSub,
+  triggerFocus,
+  subItems,
+  subFocusables,
+  subFocus,
+  subItemRef,
+  onDispatch,
+  onClose,
+  itemRef,
+}: ItemRowProps) => {
   if (item.kind === 'separator') {
     return <hr role="separator" className={s.separator} />;
   }
@@ -53,9 +74,19 @@ const ItemRow = ({ item, focused, openSub, onDispatch, onClose, itemRef }: ItemR
   })();
   const mark = <span className={s.mark}>{markContent}</span>;
 
+  // Hovering any non-submenu row closes a sibling submenu, matching Mac OS 9.
+  const onMouseEnterCloseSub = item.kind === 'submenu'
+    ? undefined
+    : () => onDispatch({ type: 'closeSub' });
+
   if (item.kind === 'disabled') {
     return (
-      <span {...common} ref={itemRef as (el: HTMLSpanElement | null) => void} tabIndex={-1}>
+      <span
+        {...common}
+        ref={itemRef as (el: HTMLSpanElement | null) => void}
+        onMouseEnter={onMouseEnterCloseSub}
+        tabIndex={-1}
+      >
         {mark}
         <span className={s.label}>{item.label}</span>
         {'shortcut' in item && item.shortcut ? <span className={s.shortcut}>{item.shortcut}</span> : null}
@@ -71,6 +102,7 @@ const ItemRow = ({ item, focused, openSub, onDispatch, onClose, itemRef }: ItemR
         target="_blank"
         rel="noopener noreferrer"
         onClick={onClose}
+        onMouseEnter={onMouseEnterCloseSub}
         ref={itemRef as (el: HTMLAnchorElement | null) => void}
         tabIndex={focused ? 0 : -1}
       >
@@ -87,30 +119,29 @@ const ItemRow = ({ item, focused, openSub, onDispatch, onClose, itemRef }: ItemR
       <div
         {...common}
         tabIndex={-1}
-        onMouseEnter={() => onDispatch({ type: 'openSub', itemId: item.id })}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowRight' || e.key === 'Enter') {
-            e.preventDefault();
-            onDispatch({ type: 'openSub', itemId: item.id, focusFirst: true });
-          }
-        }}
+        onMouseEnter={() => onDispatch({ type: 'openSub', itemId: item.id, triggerFocus })}
         ref={itemRef as (el: HTMLDivElement | null) => void}
         style={{ position: 'relative' }}
       >
         {mark}
         <span className={s.label}>{item.label}</span>
         <span className={s.shortcut}>▸</span>
-        {open && (
+        {open && subItems && (
           <div className={s.submenu} role="menu">
-            {item.items.map((sub, i) => (
+            {subItems.map((sub, si) => (
               <ItemRow
                 key={sub.id}
                 item={sub}
-                focused={false}
+                focused={subFocusables[subFocus] === si}
                 openSub={null}
+                triggerFocus={0}
+                subItems={null}
+                subFocusables={[]}
+                subFocus={-1}
+                subItemRef={() => {}}
                 onDispatch={onDispatch}
                 onClose={onClose}
-                itemRef={() => {}}
+                itemRef={(el) => subItemRef(si, el)}
               />
             ))}
           </div>
@@ -131,6 +162,7 @@ const ItemRow = ({ item, focused, openSub, onDispatch, onClose, itemRef }: ItemR
       type="button"
       {...common}
       onClick={onSelect}
+      onMouseEnter={onMouseEnterCloseSub}
       ref={itemRef as (el: HTMLButtonElement | null) => void}
       tabIndex={focused ? 0 : -1}
     >
@@ -143,35 +175,50 @@ const ItemRow = ({ item, focused, openSub, onDispatch, onClose, itemRef }: ItemR
 
 export const MenuBar = ({ menus, mission }: Props) => {
   const [state, dispatch] = useReducer(menuReducer, initialMenuState);
-  const barRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Map<number, HTMLElement>>(new Map());
+  const subItemRefs = useRef<Map<number, HTMLElement>>(new Map());
   const titleRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
   const currentMenu = state.openMenu ? menus.find(m => m.id === state.openMenu) ?? null : null;
-  const focusables = currentMenu ? focusableIndices(currentMenu.items) : [];
+  const focusables = useMemo(
+    () => (currentMenu ? focusableIndices(currentMenu.items) : []),
+    [currentMenu],
+  );
+
+  const subTrigger = currentMenu && state.openSub
+    ? currentMenu.items.find(i => i.kind === 'submenu' && i.id === state.openSub)
+    : null;
+  const subItems = subTrigger && subTrigger.kind === 'submenu' ? subTrigger.items : null;
+  const subFocusables = useMemo(
+    () => (subItems ? focusableIndices(subItems) : []),
+    [subItems],
+  );
 
   const close = useCallback(() => dispatch({ type: 'close' }), []);
 
-  // Move DOM focus to track reducer state.
+  // Move DOM focus to track reducer state: submenu takes priority when open.
   useEffect(() => {
-    if (!currentMenu || state.focus < 0) return;
-    const realIndex = focusables[state.focus];
-    const el = itemRefs.current.get(realIndex);
-    el?.focus();
-  }, [state.focus, currentMenu, focusables]);
-
-  // When the menu closes, restore focus to its title (keyboard affordance).
-  useEffect(() => {
-    if (state.openMenu === null) return;
-    // nothing — handled on close by the title button pattern
-  }, [state.openMenu]);
+    if (!currentMenu) return;
+    if (state.openSub !== null && state.subFocus >= 0) {
+      const realIndex = subFocusables[state.subFocus];
+      subItemRefs.current.get(realIndex)?.focus();
+      return;
+    }
+    if (state.focus >= 0) {
+      const realIndex = focusables[state.focus];
+      itemRefs.current.get(realIndex)?.focus();
+    }
+  }, [state.focus, state.subFocus, state.openSub, currentMenu, focusables, subFocusables]);
 
   const onBarKeyDown = (e: ReactKeyboardEvent) => {
     const open = state.openMenu;
     if (!open) return;
+    const inSub = state.openSub !== null;
+    const count = inSub ? subFocusables.length : focusables.length;
+
     if (e.key === 'Escape') {
       e.preventDefault();
-      if (state.openSub) {
+      if (inSub) {
         dispatch({ type: 'closeSub' });
       } else {
         close();
@@ -179,35 +226,50 @@ export const MenuBar = ({ menus, mission }: Props) => {
       }
       return;
     }
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      const next = neighborMenu(menus, open, e.key === 'ArrowLeft' ? -1 : 1);
-      dispatch({ type: 'openFromBar', menuId: next });
+      if (inSub) dispatch({ type: 'closeSub' });
+      else dispatch({ type: 'openFromBar', menuId: neighborMenu(menus, open, -1) });
+      return;
+    }
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (inSub) return; // ArrowRight inside a submenu does nothing (no deeper nesting)
+      dispatch({ type: 'openFromBar', menuId: neighborMenu(menus, open, 1) });
       return;
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      dispatch({ type: 'focusMove', direction: 'next', count: focusables.length });
+      dispatch({ type: 'focusMove', direction: 'next', count });
       return;
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
-      dispatch({ type: 'focusMove', direction: 'prev', count: focusables.length });
+      dispatch({ type: 'focusMove', direction: 'prev', count });
       return;
     }
     if (e.key === 'Home') {
       e.preventDefault();
-      dispatch({ type: 'focusMove', direction: 'first', count: focusables.length });
+      dispatch({ type: 'focusMove', direction: 'first', count });
       return;
     }
     if (e.key === 'End') {
       e.preventDefault();
-      dispatch({ type: 'focusMove', direction: 'last', count: focusables.length });
+      dispatch({ type: 'focusMove', direction: 'last', count });
       return;
     }
     if (e.key === 'Tab') {
       close();
       return;
+    }
+    // Keyboard entry into a submenu from its trigger row.
+    if ((e.key === 'Enter' || e.key === ' ') && !inSub && state.focus >= 0 && currentMenu) {
+      const realIndex = focusables[state.focus];
+      const item = currentMenu.items[realIndex];
+      if (item && item.kind === 'submenu') {
+        e.preventDefault();
+        dispatch({ type: 'openSub', itemId: item.id, triggerFocus: state.focus, focusFirst: true });
+      }
     }
   };
 
@@ -228,7 +290,7 @@ export const MenuBar = ({ menus, mission }: Props) => {
   };
 
   return (
-    <nav aria-label="Menu bar" ref={barRef} onKeyDown={onBarKeyDown}>
+    <nav aria-label="Menu bar" onKeyDown={onBarKeyDown}>
       <div role="menubar" className={s.bar}>
         <span className={s.identicon}><Identicon size={15} /></span>
         {menus.map((menu) => (
@@ -269,20 +331,31 @@ export const MenuBar = ({ menus, mission }: Props) => {
             className={s.menu}
             style={{ left: titleRefs.current.get(currentMenu.id)?.offsetLeft ?? 0 }}
           >
-            {currentMenu.items.map((item, i) => (
-              <ItemRow
-                key={item.id}
-                item={item}
-                focused={focusables[state.focus] === i}
-                openSub={state.openSub}
-                onDispatch={dispatch}
-                onClose={close}
-                itemRef={(el) => {
-                  if (el) itemRefs.current.set(i, el);
-                  else itemRefs.current.delete(i);
-                }}
-              />
-            ))}
+            {currentMenu.items.map((item, i) => {
+              const triggerFocus = focusables.indexOf(i);
+              return (
+                <ItemRow
+                  key={item.id}
+                  item={item}
+                  focused={focusables[state.focus] === i}
+                  openSub={state.openSub}
+                  triggerFocus={triggerFocus}
+                  subItems={subItems}
+                  subFocusables={subFocusables}
+                  subFocus={state.subFocus}
+                  subItemRef={(ri, el) => {
+                    if (el) subItemRefs.current.set(ri, el);
+                    else subItemRefs.current.delete(ri);
+                  }}
+                  onDispatch={dispatch}
+                  onClose={close}
+                  itemRef={(el) => {
+                    if (el) itemRefs.current.set(i, el);
+                    else itemRefs.current.delete(i);
+                  }}
+                />
+              );
+            })}
           </div>
         </>
       )}
