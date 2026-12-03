@@ -3,13 +3,14 @@ import { layoutReducer, visibleIdsOf, effectiveSplitOf, type LayoutState } from 
 import { SPLIT_RATIO_MIN, SPLIT_RATIO_MAX } from '../split/constants';
 import type { Tab, Split } from '../split/types';
 
-const tab = (id: string, extra?: Partial<Tab>): Tab => ({ id, label: id, ...extra });
+const tab = (id: string, extra?: Partial<Tab>): Tab => ({ id, key: id, label: id, ...extra });
 
 const baseState = (overrides?: Partial<LayoutState>): LayoutState => ({
   tabList: [tab('A'), tab('B'), tab('C')],
   activeId: 'A',
   split: null,
   tabCounter: 4,
+  keyCounter: 3,
   narrow: false,
   ...overrides,
 });
@@ -84,6 +85,23 @@ describe('addTab and rename', () => {
     expect(next.tabList[3].label).toBe('Terminal 4');
     expect(next.activeId).toBe('X');
     expect(next.tabCounter).toBe(5);
+  });
+
+  it('addTab generates a tab-<n> key and increments the key counter', () => {
+    const s = baseState();
+    const next = layoutReducer(s, { type: 'addTab', id: 'X' });
+    expect(next.tabList[3].key).toBe('tab-3');
+    expect(next.keyCounter).toBe(4);
+  });
+
+  it('addTab never reuses a key within a session', () => {
+    let s: LayoutState = baseState();
+    s = layoutReducer(s, { type: 'addTab', id: 'X' });
+    s = layoutReducer(s, { type: 'closeTab', id: 'X' });
+    s = layoutReducer(s, { type: 'addTab', id: 'Y' });
+    const keys = s.tabList.map(t => t.key);
+    expect(keys).toContain('tab-4');
+    expect(keys).not.toContain('tab-3');
   });
 
   it('rename returns the same state when the label is unchanged', () => {
@@ -228,6 +246,102 @@ describe('setNarrow', () => {
     expect(next.narrow).toBe(false);
     expect(next.tabList.find(t => t.id === 'B')!.unread).toBeFalsy();
     expect(next.tabList.find(t => t.id === 'C')!.unread).toBe(true);
+  });
+});
+
+describe('split', () => {
+  it('row split uses the active tab as first and the next tab as second', () => {
+    const s = baseState();
+    const next = layoutReducer(s, { type: 'split', direction: 'row' });
+    expect(next.split).toEqual({ first: 'A', second: 'B', direction: 'row', ratio: 0.5 });
+  });
+
+  it('column split uses the next tab as second', () => {
+    const s = baseState({ activeId: 'B' });
+    const next = layoutReducer(s, { type: 'split', direction: 'column' });
+    expect(next.split).toEqual({ first: 'B', second: 'C', direction: 'column', ratio: 0.5 });
+  });
+
+  it('default "next tab" wraps past the end of the list', () => {
+    const s = baseState({ activeId: 'C' });
+    const next = layoutReducer(s, { type: 'split', direction: 'row' });
+    expect(next.split!.second).toBe('A');
+  });
+
+  it('explicit `with` overrides the next-tab default', () => {
+    const s = baseState();
+    const next = layoutReducer(s, { type: 'split', direction: 'row', with: 'C' });
+    expect(next.split).toEqual({ first: 'A', second: 'C', direction: 'row', ratio: 0.5 });
+  });
+
+  it('returns the same state object when `with` equals the active tab', () => {
+    const s = baseState();
+    expect(layoutReducer(s, { type: 'split', direction: 'row', with: 'A' })).toBe(s);
+  });
+
+  it('returns the same state object when `with` names an unknown tab', () => {
+    const s = baseState();
+    expect(layoutReducer(s, { type: 'split', direction: 'row', with: 'nope' })).toBe(s);
+  });
+
+  it('returns the same state object when only one tab exists', () => {
+    const s = baseState({ tabList: [tab('A')], activeId: 'A' });
+    expect(layoutReducer(s, { type: 'split', direction: 'row' })).toBe(s);
+  });
+
+  it('keeps the current ratio when the direction is unchanged', () => {
+    const s = baseState({ split: rowSplit('A', 'B', 0.3) });
+    const next = layoutReducer(s, { type: 'split', direction: 'row', with: 'C' });
+    expect(next.split!.ratio).toBe(0.3);
+    expect(next.split!.second).toBe('C');
+  });
+
+  it('resets the ratio to 0.5 when the direction changes', () => {
+    const s = baseState({ split: rowSplit('A', 'B', 0.3) });
+    const next = layoutReducer(s, { type: 'split', direction: 'column' });
+    expect(next.split!.direction).toBe('column');
+    expect(next.split!.ratio).toBe(0.5);
+  });
+
+  it('returns the same state object when the resulting split matches the current one', () => {
+    const s = baseState({ split: rowSplit('A', 'B', 0.5) });
+    expect(layoutReducer(s, { type: 'split', direction: 'row', with: 'B' })).toBe(s);
+  });
+
+  it('clears unread for tabs that become visible', () => {
+    const s = baseState({
+      tabList: [tab('A'), tab('B', { unread: true }), tab('C')],
+    });
+    const next = layoutReducer(s, { type: 'split', direction: 'row', with: 'B' });
+    expect(next.tabList.find(t => t.id === 'B')!.unread).toBeFalsy();
+  });
+});
+
+describe('swap', () => {
+  it('returns the same state object when there is no split', () => {
+    const s = baseState();
+    expect(layoutReducer(s, { type: 'swap' })).toBe(s);
+  });
+
+  it('exchanges first and second, keeping direction, ratio and active', () => {
+    const s = baseState({ split: rowSplit('A', 'B', 0.3) });
+    const next = layoutReducer(s, { type: 'swap' });
+    expect(next.split).toEqual({ first: 'B', second: 'A', direction: 'row', ratio: 0.3 });
+    expect(next.activeId).toBe('A');
+  });
+});
+
+describe('unsplit', () => {
+  it('returns the same state object when there is no split', () => {
+    const s = baseState();
+    expect(layoutReducer(s, { type: 'unsplit' })).toBe(s);
+  });
+
+  it('clears the split and keeps the active tab', () => {
+    const s = baseState({ split: rowSplit('A', 'B') });
+    const next = layoutReducer(s, { type: 'unsplit' });
+    expect(next.split).toBeNull();
+    expect(next.activeId).toBe('A');
   });
 });
 

@@ -1,0 +1,114 @@
+import { describe, it, expect } from 'vitest';
+import { buildMenus, MAX_RECENT_POSTS, type Menu, type MenuPost } from './menus';
+
+const noop = () => {};
+
+const defaultArgs = () => ({
+  posts: [] as MenuPost[],
+  copyEmail: noop,
+  restart: noop,
+  emailCopied: false,
+});
+
+const findMenu = (menus: Menu[], id: string) => menus.find(m => m.id === id)!;
+
+describe('buildMenus: structure', () => {
+  it('returns five menus in Mac OS 9 order', () => {
+    const menus = buildMenus(defaultArgs());
+    expect(menus.map(m => m.id)).toEqual(['henri', 'projects', 'writing', 'links', 'heist']);
+  });
+
+  it('appends the Window menu after Heist when supplied', () => {
+    const windowMenu: Menu = { id: 'window', title: 'Window', items: [] };
+    const menus = buildMenus({ ...defaultArgs(), windowMenu });
+    expect(menus[menus.length - 1].id).toBe('window');
+  });
+});
+
+describe('buildMenus: Henri', () => {
+  it('has About (disabled), separator, Resume, Copy Email, Email (disabled)', () => {
+    const henri = findMenu(buildMenus(defaultArgs()), 'henri');
+    const ids = henri.items.map(i => i.id);
+    expect(ids).toEqual(['about', 'sep-1', 'resume', 'copy-email', 'email-readonly']);
+  });
+
+  it('Copy Email flips to "Email Address Copied" after copying', () => {
+    const copied = findMenu(buildMenus({ ...defaultArgs(), emailCopied: true }), 'henri');
+    const item = copied.items.find(i => i.id === 'copy-email')!;
+    expect('label' in item ? item.label : '').toBe('Email Address Copied');
+  });
+
+  it('⌘R and ⌘E shortcut labels are present', () => {
+    const henri = findMenu(buildMenus(defaultArgs()), 'henri');
+    const resume = henri.items.find(i => i.id === 'resume')!;
+    const copy = henri.items.find(i => i.id === 'copy-email')!;
+    expect('shortcut' in resume ? resume.shortcut : '').toBe('⌘R');
+    expect('shortcut' in copy ? copy.shortcut : '').toBe('⌘E');
+  });
+});
+
+describe('buildMenus: Projects', () => {
+  it('marks The Heist as checked', () => {
+    const projects = findMenu(buildMenus(defaultArgs()), 'projects');
+    const heist = projects.items.find(i => i.id === 'heist')!;
+    expect(heist.kind).toBe('check');
+    expect(heist.kind === 'check' ? heist.checked : false).toBe(true);
+  });
+});
+
+describe('buildMenus: Writing', () => {
+  it('contains only All Posts… when there are no posts', () => {
+    const writing = findMenu(buildMenus(defaultArgs()), 'writing');
+    expect(writing.items.map(i => i.id)).toEqual(['all-posts']);
+  });
+
+  it('with 14 posts, lists the five newest and hides the rest in Archive ▸', () => {
+    const posts: MenuPost[] = Array.from({ length: 14 }, (_, i) => ({
+      title: `Post ${i}`,
+      url: `https://example.test/${i}`,
+      year: '2026',
+    }));
+    const writing = findMenu(buildMenus({ ...defaultArgs(), posts }), 'writing');
+    const links = writing.items.filter(i => i.kind === 'link' && i.id.startsWith('recent:'));
+    expect(links.length).toBe(MAX_RECENT_POSTS);
+    const archive = writing.items.find(i => i.id === 'archive');
+    expect(archive).toBeDefined();
+    expect(archive && archive.kind === 'submenu' ? archive.items.length : 0).toBe(9);
+  });
+
+  it('post items carry year in the shortcut column and are favicon-flagged', () => {
+    const posts: MenuPost[] = [{ title: 'A', url: 'https://x/a', year: '2024' }];
+    const writing = findMenu(buildMenus({ ...defaultArgs(), posts }), 'writing');
+    const first = writing.items[0];
+    expect(first.kind).toBe('link');
+    if (first.kind === 'link') {
+      expect(first.shortcut).toBe('2024');
+      expect(first.favicon).toBe(true);
+    }
+  });
+});
+
+describe('buildMenus: Links', () => {
+  it('lists GitHub, LinkedIn, site in order', () => {
+    const links = findMenu(buildMenus(defaultArgs()), 'links');
+    expect(links.items.map(i => i.id)).toEqual(['github', 'linkedin', 'sep-1', 'site']);
+  });
+});
+
+describe('buildMenus: Heist', () => {
+  it('has Watch Replay (disabled), Restart Mission, separator, How It Was Built', () => {
+    const heist = findMenu(buildMenus(defaultArgs()), 'heist');
+    expect(heist.items.map(i => i.id)).toEqual(['replay', 'restart', 'sep-1', 'how-built']);
+    const replay = heist.items.find(i => i.id === 'replay')!;
+    expect(replay.kind).toBe('disabled');
+  });
+
+  it('Restart Mission calls the supplied handler', () => {
+    let called = 0;
+    const heist = findMenu(buildMenus({ ...defaultArgs(), restart: () => { called++; } }), 'heist');
+    const restart = heist.items.find(i => i.id === 'restart')!;
+    expect(restart.kind).toBe('action');
+    if (restart.kind === 'action') restart.onSelect();
+    expect(called).toBe(1);
+  });
+});

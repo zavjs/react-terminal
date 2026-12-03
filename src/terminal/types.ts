@@ -111,6 +111,28 @@ export type InitialLayout = {
   panes: [string | number, string | number];
 };
 
+export type TerminalLayoutTab = {
+  key: string;
+  label: string;
+  active: boolean;
+  visible: boolean;
+  unread: boolean;
+};
+
+export type TerminalLayoutSplit = {
+  direction: 'row' | 'column';
+  first: string;
+  second: string;
+  ratio: number;
+};
+
+export type TerminalLayout = {
+  tabs: ReadonlyArray<TerminalLayoutTab>;
+  activeTab: string;
+  split: TerminalLayoutSplit | null;
+  narrow: boolean;
+};
+
 export type ChromePreset = 'mac-modern' | 'mac-classic' | 'none';
 
 export type ChromePart =
@@ -158,4 +180,26 @@ export type TerminalProps = {
   chrome?: ChromePreset;
   /** Extra class name applied to the window root. */
   className?: string;
+  /** Called after mount with the initial layout, then whenever the layout
+   *  changes. Fires in an effect after commit, never during render, and never
+   *  for no-op reducer actions. Ratio drags publish once at pointer release. */
+  onLayoutChange?: (layout: TerminalLayout) => void;
+};
+
+/** Imperative command handle for the layout. Every command returns `true` when
+ *  it changed the layout and `false` when it was a no-op. With `tabs={false}`
+ *  every layout command returns `false`. Commands never throw. */
+export type TerminalHandle = {
+  /** The current snapshot — the same object the last `onLayoutChange` call
+   *  received. Reflects state at the last commit, not pending changes. */
+  getLayout(): TerminalLayout;
+  focusTab(key: string): boolean;
+  /** Opens a new tab (optionally running `program`) and focuses it.
+   *  Returns the new tab's key, or `''` when tabs are disabled. */
+  newTab(options?: { label?: string; program?: Program }): string;
+  closeTab(key: string): boolean;
+  split(direction: 'row' | 'column', options?: { with?: string }): boolean;
+  swap(): boolean;
+  unsplit(): boolean;
+  setRatio(ratio: number): boolean;
 };

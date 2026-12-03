@@ -1,0 +1,172 @@
+.bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 30px;
+  z-index: 1000;
+  background: #DDDDDD;
+  border-bottom: 1px solid #000;
+  box-shadow: inset 0 1px #FFFFFF;
+  padding: 0 6px 0 10px;
+  color: #000;
+  font: 700 14px/30px Charcoal, ChicagoFLF, Chicago, Inter, sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  /* Clip rather than wrap on narrow phones — spec defers the phone layout,
+     but a wrapped bar would break the fixed bar height. */
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.identicon {
+  display: inline-flex;
+  margin-right: 8px;
+}
+
+.title {
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  background: transparent;
+  color: #000;
+  font: inherit;
+  cursor: default;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.title[aria-expanded='true'] {
+  background: #3350BB;
+  color: #fff;
+}
+
+.right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+.mission {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+}
+
+.clock {
+  padding: 0 10px;
+}
+
+.appMenu {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 9px;
+  border-left: 1px solid #9A9A9A;
+  height: 30px;
+}
+
+.appIcon {
+  width: 16px;
+  height: 14px;
+  background: #000;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #B8F5C0;
+  font: 700 10px/1 monospace;
+  letter-spacing: -1px;
+}
+
+.menu {
+  position: absolute;
+  top: 30px;
+  min-width: 232px;
+  background: #DDDDDD;
+  border: 1px solid #000;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.4);
+  padding: 3px 0;
+  z-index: 1001;
+  font: 700 12px/18px Charcoal, ChicagoFLF, Chicago, Inter, sans-serif;
+  color: #000;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  padding: 1px 16px 1px 2px;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  text-decoration: none;
+  font: inherit;
+  cursor: default;
+}
+
+.item[data-focused='true'],
+.item:hover {
+  background: #3350BB;
+  color: #fff;
+  outline: none;
+}
+
+.item[aria-disabled='true'] {
+  color: #8A8A8A;
+}
+
+.item[aria-disabled='true']:hover,
+.item[aria-disabled='true'][data-focused='true'] {
+  background: transparent;
+  color: #8A8A8A;
+}
+
+.mark {
+  width: 16px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.label {
+  flex: 1;
+}
+
+.shortcut {
+  margin-left: auto;
+  padding-left: 28px;
+}
+
+.separator {
+  border: 0;
+  border-top: 1px solid #9A9A9A;
+  border-bottom: 1px solid #FFFFFF;
+  margin: 3px 0;
+}
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: default;
+}
+
+.submenu {
+  position: absolute;
+  left: 100%;
+  top: -4px;
+  min-width: 232px;
+  background: #DDDDDD;
+  border: 1px solid #000;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.4);
+  padding: 3px 0;
+}

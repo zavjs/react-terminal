@@ -1,0 +1,74 @@
+.desktop {
+  position: fixed;
+  inset: 0;
+  background: #6B7BA4;
+  overflow: hidden;
+  /* Rounded Mac CRT screen corners */
+  border-radius: 8px;
+}
+
+.desktop::before,
+.desktop::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  background: #000;
+  z-index: 10;
+}
+
+.desktop::before { left: 0; border-top-left-radius: 8px; }
+.desktop::after  { right: 0; border-top-right-radius: 8px; }
+
+.terminalSlot {
+  position: absolute;
+  top: calc(30px + 22px);
+  left: 32px;
+  right: 130px;
+  bottom: 46px;
+  /* Terminal's root wrapper uses flex:1; the slot must be a flex column so
+     the wrapper fills vertically and internal content scrolls instead of
+     pushing the window past the viewport. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+@media (max-width: 899px) {
+  .terminalSlot {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+  }
+  .icons {
+    display: none;
+  }
+}
+
+.icons {
+  position: absolute;
+  top: calc(30px + 24px);
+  right: 22px;
+  width: 84px;
+  bottom: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: #000;
+}
+
+.icon [data-part='desktop-icon-label'] {
+  background: #fff;
+  padding: 0 3px;
+  font: 400 12px/14px Geneva, Inter, sans-serif;
+  color: #000;
+}

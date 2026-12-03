@@ -1,0 +1,134 @@
+/** Menu bar content as plain data. Pure. Lives in the demo. Placeholders
+ *  are named constants so swapping them later is a one-line change. */
+
+export type MenuPost = { title: string; url: string; year: string };
+
+/** Final resume PDF URL. Replace when the file ships. */
+export const RESUME_PDF_URL = '#'; // TODO: paste the hosted URL
+/** Final Pixel Avatar Animator URL. Replace when the project ships. */
+export const PIXEL_AVATAR_URL = '#'; // TODO: paste the project URL
+
+export const AUTHOR_EMAIL = 'henri.zavareze@gmail.com';
+export const GITHUB_URL = 'https://github.com/zavjs';
+export const LINKEDIN_URL = 'https://linkedin.com/in/henrizav/';
+export const SITE_URL = 'https://zavjs.github.io';
+export const REACT_TERMINAL_URL = 'https://github.com/zavjs/react-terminal';
+
+export const MAX_RECENT_POSTS = 5;
+
+export type MenuItem =
+  | { kind: 'link'; id: string; label: string; href: string; shortcut?: string; favicon?: boolean }
+  | { kind: 'action'; id: string; label: string; shortcut?: string; onSelect: () => void }
+  | { kind: 'check'; id: string; label: string; shortcut?: string; checked: boolean; onSelect?: () => void }
+  | { kind: 'disabled'; id: string; label: string; shortcut?: string }
+  | { kind: 'submenu'; id: string; label: string; items: MenuItem[] }
+  | { kind: 'separator'; id: string };
+
+export type Menu = { id: string; title: string; items: MenuItem[] };
+
+type BuildArgs = {
+  posts: MenuPost[];
+  copyEmail: () => void;
+  restart: () => void;
+  /** When true, the Copy Email item temporarily becomes "Email Address Copied". */
+  emailCopied: boolean;
+  /** Optional Window menu built from the TerminalLayout snapshot. */
+  windowMenu?: Menu;
+};
+
+const sep = (id: string): MenuItem => ({ kind: 'separator', id });
+
+const postItem = (post: MenuPost, idPrefix: string): MenuItem => ({
+  kind: 'link',
+  id: `${idPrefix}:${post.url}`,
+  label: post.title,
+  href: post.url,
+  shortcut: post.year,
+  favicon: true,
+});
+
+const buildHenri = ({ copyEmail, emailCopied }: BuildArgs): Menu => ({
+  id: 'henri',
+  title: 'Henri Zavareze',
+  items: [
+    { kind: 'disabled', id: 'about', label: 'About Henri Zavareze…' },
+    sep('sep-1'),
+    { kind: 'link', id: 'resume', label: 'Resume (PDF)', href: RESUME_PDF_URL, shortcut: '⌘R' },
+    {
+      kind: 'action',
+      id: 'copy-email',
+      label: emailCopied ? 'Email Address Copied' : 'Copy Email Address',
+      shortcut: '⌘E',
+      onSelect: copyEmail,
+    },
+    { kind: 'disabled', id: 'email-readonly', label: AUTHOR_EMAIL },
+  ],
+});
+
+const buildProjects = (): Menu => ({
+  id: 'projects',
+  title: 'Projects',
+  items: [
+    { kind: 'link', id: 'react-terminal', label: 'react-terminal', href: REACT_TERMINAL_URL, shortcut: '⌘1' },
+    { kind: 'link', id: 'pixel-avatar', label: 'Pixel Avatar Animator', href: PIXEL_AVATAR_URL, shortcut: '⌘2' },
+    { kind: 'check', id: 'heist', label: 'The Heist', shortcut: '⌘3', checked: true },
+    sep('sep-1'),
+    { kind: 'link', id: 'all-projects', label: 'All Projects on GitHub…', href: GITHUB_URL },
+  ],
+});
+
+const buildWriting = ({ posts }: BuildArgs): Menu => {
+  const recent = posts.slice(0, MAX_RECENT_POSTS);
+  const older = posts.slice(MAX_RECENT_POSTS);
+  const items: MenuItem[] = recent.map(p => postItem(p, 'recent'));
+
+  if (older.length > 0) {
+    items.push({
+      kind: 'submenu',
+      id: 'archive',
+      label: 'Archive',
+      items: older.map(p => postItem(p, 'archive')),
+    });
+  }
+
+  if (items.length > 0) items.push(sep('sep-1'));
+  items.push({ kind: 'link', id: 'all-posts', label: 'All Posts…', href: SITE_URL });
+
+  return { id: 'writing', title: 'Writing', items };
+};
+
+const buildLinks = (): Menu => ({
+  id: 'links',
+  title: 'Links',
+  items: [
+    { kind: 'link', id: 'github', label: 'GitHub', href: GITHUB_URL, shortcut: '⌘G' },
+    { kind: 'link', id: 'linkedin', label: 'LinkedIn', href: LINKEDIN_URL, shortcut: '⌘L' },
+    sep('sep-1'),
+    { kind: 'link', id: 'site', label: 'zavjs.github.io', href: SITE_URL },
+  ],
+});
+
+const buildHeist = ({ restart }: BuildArgs): Menu => ({
+  id: 'heist',
+  title: 'Heist',
+  items: [
+    { kind: 'disabled', id: 'replay', label: 'Watch Replay (0:25)', shortcut: '⌘P' },
+    { kind: 'action', id: 'restart', label: 'Restart Mission', shortcut: '⌘N', onSelect: restart },
+    sep('sep-1'),
+    { kind: 'link', id: 'how-built', label: 'How It Was Built…', href: REACT_TERMINAL_URL },
+  ],
+});
+
+/** Build the menu bar. Pure. Ordering: Henri · Projects · Writing · Links ·
+ *  Heist · Window (when supplied). */
+export const buildMenus = (args: BuildArgs): Menu[] => {
+  const menus = [
+    buildHenri(args),
+    buildProjects(),
+    buildWriting(args),
+    buildLinks(),
+    buildHeist(args),
+  ];
+  if (args.windowMenu) menus.push(args.windowMenu);
+  return menus;
+};

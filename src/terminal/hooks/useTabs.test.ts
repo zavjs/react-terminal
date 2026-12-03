@@ -105,6 +105,40 @@ describe('useTabs: activateTab', () => {
   });
 });
 
+describe('useTabs: tab keys', () => {
+  it('keeps the configured key when provided', () => {
+    const { result } = setup({
+      tabs: [{ label: 'A', key: 'alpha' }, { label: 'B', key: 'bravo' }],
+    });
+    expect(result.result.current.tabList.map(t => t.key)).toEqual(['alpha', 'bravo']);
+  });
+
+  it('falls back to tab-<index> keys when a config entry omits key', () => {
+    const { result } = setup({
+      tabs: [{ label: 'A' }, { label: 'B', key: 'bravo' }, { label: 'C' }],
+    });
+    expect(result.result.current.tabList.map(t => t.key)).toEqual(['tab-0', 'bravo', 'tab-2']);
+  });
+
+  it('uses tab-0 for the default single tab (tabs === true)', () => {
+    const { result } = setup({ tabs: true });
+    expect(result.result.current.tabList[0].key).toBe('tab-0');
+  });
+
+  it('addTab uses the shared counter that continues past seeded tabs and never reuses', () => {
+    const { result } = setup({
+      tabs: [{ label: 'A', key: 'alpha' }, { label: 'B' }],
+    });
+    act(() => { result.result.current.addTab(); });
+    expect(result.result.current.tabList[2].key).toBe('tab-2');
+    const openedId = result.result.current.tabList[2].id;
+    act(() => { result.result.current.closeTab(openedId); });
+    act(() => { result.result.current.addTab(); });
+    const lastKey = result.result.current.tabList[result.result.current.tabList.length - 1].key;
+    expect(lastKey).toBe('tab-3');
+  });
+});
+
 describe('useTabs: addTab', () => {
   it('adds a new tab, activates it, preserves split', () => {
     const { result } = setup({

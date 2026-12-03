@@ -7,6 +7,23 @@ export type MissionGoal = {
   skipped?: boolean;
 };
 
+export type MissionProgress = {
+  /** Count of completed-or-skipped goals. `0` while nothing is done yet. */
+  done: number;
+  /** Full step count once the final goal is visible; `null` while hidden. */
+  total: number | null;
+  complete: boolean;
+};
+
+/** Pure. Mirrors the counter in `renderChecklist`: skipped goals count toward
+ *  completion, and `total` is withheld until the last goal becomes visible. */
+export const progressOf = (goals: readonly MissionGoal[]): MissionProgress => {
+  const done = goals.filter(g => g.done || g.skipped).length;
+  const complete = done === goals.length;
+  const total = goals[goals.length - 1].visible ? goals.length : null;
+  return { done, total, complete };
+};
+
 const dim = (text: string) => `\x1b[2m\x1b[90m${text}\x1b[0m`;
 
 /** Produce the checklist as a sequence of lines (blank-line padded).

@@ -1,6 +1,6 @@
 {
   "name": "@zavjs/react-terminal",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Embeddable browser terminal component",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -39,6 +39,7 @@
   ],
   "scripts": {
     "dev": "vite",
+    "dev:host": "vite --host",
     "build": "vite build",
     "build:demo": "vite build --mode demo",
     "test": "vitest run",

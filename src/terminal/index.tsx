@@ -1,9 +1,10 @@
-import { useRef, useEffect, useCallback, useState, useMemo } from 'react';
+import { useRef, useEffect, useCallback, useState, useMemo, forwardRef } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { TerminalProps, Tree } from './types';
+import type { TerminalProps, TerminalHandle, Tree } from './types';
 import { resolveTabStyle } from './tabStyle';
 import { useBackgroundServices } from './hooks/useBackgroundServices';
 import { useTabs } from './hooks/useTabs';
+import { useLayoutApi } from './hooks/useLayoutApi';
 import { SettingsModal } from './components/SettingsModal';
 import { WindowChrome } from './components/WindowChrome/WindowChrome';
 import { createBus } from './utils/bus';
@@ -15,7 +16,7 @@ import { TabPaneGrid } from './split/TabPaneGrid';
 import { useNarrowWrapper } from './split/useNarrowWrapper';
 import styles from './Terminal.module.css';
 
-const Terminal = (props: TerminalProps) => {
+const Terminal = forwardRef<TerminalHandle, TerminalProps>((props, ref) => {
   const {
     profiles,
     profile,
@@ -38,6 +39,7 @@ const Terminal = (props: TerminalProps) => {
   const tabContentRef = useRef<HTMLDivElement>(null);
 
   const {
+    state: layoutState,
     tabList,
     activeId,
     split,
@@ -47,6 +49,16 @@ const Terminal = (props: TerminalProps) => {
   } = useTabs({ tabs, initialLayout: props.initialLayout, registry });
 
   useNarrowWrapper(wrapperRef, dispatch);
+
+  const hasTabs = tabs === true || (Array.isArray(tabs) && tabs.length > 0);
+  const { splitterCallbacks } = useLayoutApi({
+    state: layoutState,
+    dispatch,
+    hasTabs,
+    registry,
+    onLayoutChange: props.onLayoutChange,
+    ref,
+  });
 
   // Deferred teardown: StrictMode's simulated unmount would otherwise
   // abort every live program. The timer gets cancelled if the remount's
@@ -78,7 +90,12 @@ const Terminal = (props: TerminalProps) => {
     }
   }, []);
 
-  const splitterHandlers = useSplitter({ split, dispatch, contentRef: tabContentRef });
+  const splitterHandlers = useSplitter({
+    split,
+    dispatch,
+    contentRef: tabContentRef,
+    ...splitterCallbacks,
+  });
   const dnd = useTabDnd({
     activeId,
     split,
@@ -91,7 +108,6 @@ const Terminal = (props: TerminalProps) => {
   const cssVars = buildCssVars(profile, tabStyle);
 
   const hasSettings = !!(profiles && profile && onProfileChange);
-  const hasTabs = tabs === true || (Array.isArray(tabs) && tabs.length > 0);
   const toggleSettings = () => setSettingsOpen(o => !o);
 
   const body = hasTabs ? (
@@ -154,11 +170,14 @@ const Terminal = (props: TerminalProps) => {
       )}
     </WindowChrome>
   );
-};
+});
+
+Terminal.displayName = 'Terminal';
 
 export default Terminal;
 export { createBus } from './utils/bus';
 export { resolvePath, getNodeAtPath } from './utils/path';
 export { hyperlink } from './utils/hyperlink';
 export { isDir } from './types';
-export type { TerminalProps, TabConfig, InitialLayout, Command, CommandResult, Tree, TreeNode, FileNode, DirNode, TerminalProfile, CursorStyle, Program, ProgramCtx, Bus, ShellCommandEvent, ChromePreset, ChromePart } from './types';
+export type { TerminalProps, TerminalHandle, TabConfig, InitialLayout, Command, CommandResult, Tree, TreeNode, FileNode, DirNode, TerminalProfile, CursorStyle, Program, ProgramCtx, Bus, ShellCommandEvent, ChromePreset, ChromePart } from './types';
+export type { TerminalLayout, TerminalLayoutTab, TerminalLayoutSplit } from './types';

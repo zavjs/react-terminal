@@ -147,6 +147,42 @@ Every public element carries a `data-part`, and states are `data-*` attributes. 
 
 Window controls are decorative. Tab switching, drag-and-drop, split view and keyboard navigation (arrow keys, Home/End, Enter, Delete) all stay inside the library.
 
+## Talking to the page
+
+The terminal keeps its own layout state and tells the page what changed, like `<video>` does with `play` / `pause` / `timeupdate`. Pair the `onLayoutChange` event with an imperative `ref` handle to observe tabs and drive focus, split and swap without owning the state.
+
+```tsx
+import { useRef, useState } from 'react';
+import Terminal, { type TerminalHandle, type TerminalLayout } from '@zavjs/react-terminal';
+
+function App() {
+  const term = useRef<TerminalHandle>(null);
+  const [layout, setLayout] = useState<TerminalLayout | null>(null);
+
+  return (
+    <>
+      <Terminal
+        ref={term}
+        tabs={[
+          { label: 'irc #ops', key: 'comms' },
+          { label: 'operative@mainframe', key: 'shell' },
+        ]}
+        onLayoutChange={setLayout}
+      />
+      <button onClick={() => term.current?.focusTab('shell')}>shell</button>
+      <button onClick={() => term.current?.split('column')}>split</button>
+      <button onClick={() => term.current?.swap()}>swap</button>
+    </>
+  );
+}
+```
+
+**Snapshot** (`TerminalLayout`): `tabs: { key, label, active, visible, unread }[]`, `activeTab: string`, `split: { direction, first, second, ratio } | null`, `narrow: boolean`. Snapshots are deep-frozen; the same object is passed again when nothing changed.
+
+**Event** (`onLayoutChange`): fires once after mount with the initial snapshot, then after every real change. Not called for no-op actions. Ratio drags publish once at pointer release; keyboard nudges publish immediately. Under StrictMode the initial call may fire twice in development.
+
+**Handle** (`TerminalHandle`): `getLayout()`, `focusTab(key)`, `newTab({ label?, program? })`, `closeTab(key)`, `split(direction, { with? })`, `swap()`, `unsplit()`, `setRatio(ratio)`. Each command returns `true` when it changed the layout and `false` when it was a no-op (unknown key, `swap` without a split, closing the last tab). `newTab` returns the generated key or `''` when tabs are disabled. Commands never throw and never remount a pane.
+
 ## How it works
 
 ```
@@ -177,6 +213,8 @@ The reasoning behind each design change is in [CHANGELOG.md](CHANGELOG.md).
 | `settingsDisplay` | `'modal' \| 'drawer'` | `'modal'` |
 | `chrome` | `ChromePreset`, window look | `'mac-modern'` |
 | `className` | `string`, applied to the window root | none |
+| `onLayoutChange` | `(layout: TerminalLayout) => void` | none |
+| `ref` | `TerminalHandle` imperative handle | none |
 
 ## Development
 

@@ -1,6 +1,6 @@
 import type { ShellCommandEvent } from '../../terminal';
 import type { IrcEvents } from '../irc/events';
-import type { MissionGoal } from './mission';
+import type { MissionGoal, MissionProgress } from './mission';
 
 export type ResumeLink = { label: string; url: string };
 
@@ -14,6 +14,9 @@ export type HeistEvents = IrcEvents & {
   'transfer:complete': { filename: string; content: string };
   'transfer:ack': { filename: string };
   'transfer:reject': { filename: string };
+
+  // Mission progress snapshot, emitted alongside each checklist render.
+  'mission:progress': MissionProgress;
 
   // GH0ST hands the post-mission payload to ChanServ once the resume is
   // accepted — ChanServ owns the closing beats (checklist + number menu).
