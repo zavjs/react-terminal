@@ -371,6 +371,24 @@ describe('applyDropAction', () => {
     expect(layoutReducer(s, { type: 'applyDropAction', action: { kind: 'noop' } })).toBe(s);
   });
 
+  it('rejects an apply whose activeId is not in the tabList', () => {
+    const s = baseState();
+    const next = layoutReducer(s, {
+      type: 'applyDropAction',
+      action: { kind: 'apply', activeId: 'FOREIGN', split: null },
+    });
+    expect(next).toBe(s);
+  });
+
+  it('rejects an apply whose split carries an unknown id', () => {
+    const s = baseState();
+    const next = layoutReducer(s, {
+      type: 'applyDropAction',
+      action: { kind: 'apply', activeId: 'A', split: rowSplit('A', 'GHOST') },
+    });
+    expect(next).toBe(s);
+  });
+
   it('apply updates activeId + split and clears unread for the new visibles', () => {
     const s = baseState({ tabList: [tab('A'), tab('B', { unread: true }), tab('C')] });
     const next = layoutReducer(s, {

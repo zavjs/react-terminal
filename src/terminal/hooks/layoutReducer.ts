@@ -240,6 +240,13 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
     case 'applyDropAction': {
       const a = action.action;
       if (a.kind === 'noop') return state;
+      // Reject drops that carry ids outside this terminal's tabList: a tab
+      // dragged from another terminal on the same page, or a tab closed
+      // mid-drag, would otherwise end up in `split` and crash the next
+      // snapshot when byId lookups return undefined.
+      const known = new Set(state.tabList.map(t => t.id));
+      if (!known.has(a.activeId)) return state;
+      if (a.split && (!known.has(a.split.first) || !known.has(a.split.second))) return state;
       const nextVisible = visibleIdsOf({
         activeId: a.activeId,
         split: a.split,
