@@ -33,11 +33,13 @@ export const Desktop = ({ bus, windowMenu, children }: Props) => {
   }, [bus]);
 
   const copyEmail = useMemo(() => () => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(AUTHOR_EMAIL).catch(() => {});
-    }
-    setEmailCopied(true);
-    setTimeout(() => setEmailCopied(false), EMAIL_FLASH_MS);
+    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
+    navigator.clipboard.writeText(AUTHOR_EMAIL)
+      .then(() => {
+        setEmailCopied(true);
+        setTimeout(() => setEmailCopied(false), EMAIL_FLASH_MS);
+      })
+      .catch(() => {});
   }, []);
 
   const restart = useMemo(() => () => bus.send('heist:restart'), [bus]);
