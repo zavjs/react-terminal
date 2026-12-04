@@ -11,8 +11,8 @@ import { createChanServ } from './heist/chanserv';
 import { createIrcd } from './irc/ircd';
 import { ircClient } from './irc/client';
 import type { HeistEvents } from './heist/events';
-import { Desktop } from './desktop/Desktop';
-import { buildWindowMenu } from './desktop/windowMenu';
+import { Desktop } from './desktop/Desktop/Desktop';
+import { buildWindowMenu } from './desktop/data/windowMenu';
 
 const COMMS_TITLE = 'irc #ops';
 const SHELL_TITLE = 'operative@mainframe';

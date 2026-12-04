@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { buildWindowMenu } from './windowMenu';
-import type { TerminalLayout, TerminalHandle } from '../../terminal';
+import type { TerminalLayout, TerminalHandle } from '../../../terminal';
 
 const layout = (overrides?: Partial<TerminalLayout>): TerminalLayout => ({
   tabs: [

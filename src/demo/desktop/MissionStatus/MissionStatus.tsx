@@ -1,4 +1,4 @@
-import type { MissionProgress } from '../heist/mission';
+import type { MissionProgress } from '../../heist/mission';
 
 type Props = { progress: MissionProgress | null; className?: string };
 

@@ -1,4 +1,4 @@
-import type { TerminalLayout, TerminalHandle } from '../../terminal';
+import type { TerminalLayout, TerminalHandle } from '../../../terminal';
 import type { Menu, MenuItem } from './menus';
 
 const MAX_TAB_SHORTCUT = 9;

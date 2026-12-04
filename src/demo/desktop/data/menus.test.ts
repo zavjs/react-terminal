@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildMenus, MAX_RECENT_POSTS, type Menu, type MenuItem, type MenuPost } from './menus';
 import { buildWindowMenu } from './windowMenu';
-import type { TerminalLayout } from '../../terminal';
+import type { TerminalLayout } from '../../../terminal';
 
 const noop = () => {};
 

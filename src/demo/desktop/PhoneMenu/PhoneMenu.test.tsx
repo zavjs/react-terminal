@@ -2,8 +2,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
 import { PhoneMenu } from './PhoneMenu';
-import { MenuBar } from './MenuBar';
-import type { Menu } from './menus';
+import { MenuBar } from '../MenuBar/MenuBar';
+import type { Menu } from '../data/menus';
 
 const makeConfirmMenus = (onSelect: () => void | Promise<void>): Menu[] => [
   { id: 'henri', title: 'Henri', items: [

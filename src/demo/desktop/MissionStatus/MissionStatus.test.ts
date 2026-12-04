@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { progressOf } from '../heist/mission';
-import type { MissionGoal } from '../heist/mission';
+import { progressOf } from '../../heist/mission';
+import type { MissionGoal } from '../../heist/mission';
 import { visualOf } from './MissionStatus';
 
 const goals = (): MissionGoal[] => [

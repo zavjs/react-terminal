@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
 import { MenuBar } from './MenuBar';
-import type { Menu } from './menus';
+import type { Menu } from '../data/menus';
 
 const makeMenus = (): Menu[] => [
   {

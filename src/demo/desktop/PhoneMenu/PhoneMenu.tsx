@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { Menu, MenuItem } from './menus';
-import { Identicon } from './Identicon';
-import { MissionStatus } from './MissionStatus';
+import type { Menu, MenuItem } from '../data/menus';
+import { Identicon } from '../Identicon/Identicon';
+import { MissionStatus } from '../MissionStatus/MissionStatus';
 import {
   phoneMenuReducer,
   initialPhoneMenuState,
   type PhoneMenuAction,
   type ConfirmPhase,
-} from './phoneMenuState';
-import type { MissionProgress } from '../heist/mission';
+} from '../state/phoneMenuState';
+import type { MissionProgress } from '../../heist/mission';
 import s from './PhoneMenu.module.css';
 
 type Props = { menus: Menu[]; mission: MissionProgress | null };

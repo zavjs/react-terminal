@@ -1,13 +1,13 @@
 import { useReducer, useEffect, useMemo, useRef, useCallback, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
-import { menuReducer, initialMenuState, type MenuAction, type ConfirmPhase } from './menuState';
-import type { Menu, MenuItem } from './menus';
-import { Identicon } from './Identicon';
-import { Clock } from './Clock';
-import { MissionStatus } from './MissionStatus';
-import { PhoneMenu } from './PhoneMenu';
-import { useMediaQuery } from './useMediaQuery';
-import type { MissionProgress } from '../heist/mission';
+import { menuReducer, initialMenuState, type MenuAction, type ConfirmPhase } from '../state/menuState';
+import type { Menu, MenuItem } from '../data/menus';
+import { Identicon } from '../Identicon/Identicon';
+import { Clock } from '../Clock/Clock';
+import { MissionStatus } from '../MissionStatus/MissionStatus';
+import { PhoneMenu } from '../PhoneMenu/PhoneMenu';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import type { MissionProgress } from '../../heist/mission';
 import s from './MenuBar.module.css';
 
 type Props = { menus: Menu[]; mission: MissionProgress | null };

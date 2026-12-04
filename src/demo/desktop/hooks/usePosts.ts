@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { MenuPost } from './menus';
-import { fetchPosts, postPermalink, type BlogPost } from '../heist/blog';
+import type { MenuPost } from '../data/menus';
+import { fetchPosts, postPermalink, type BlogPost } from '../../heist/blog';
 
 const stripBackticks = (text: string): string => text.replace(/`/g, '');
 

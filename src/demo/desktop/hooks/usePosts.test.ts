@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { toMenuPosts } from './usePosts';
-import type { BlogPost } from '../heist/blog';
+import type { BlogPost } from '../../heist/blog';
 
 const post = (slug: string, pubDate: string, title: string): BlogPost => ({
   slug, pubDate, title, description: '', body: '',

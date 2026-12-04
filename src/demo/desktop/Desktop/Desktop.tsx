@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { MenuBar } from './MenuBar';
-import { buildMenus, type Menu } from './menus';
+import { MenuBar } from '../MenuBar/MenuBar';
+import { buildMenus, type Menu, AUTHOR_EMAIL } from '../data/menus';
 import { DesktopIcon, MainframeHdIcon, TrashIcon } from './DesktopIcon';
-import { AUTHOR_EMAIL } from './menus';
-import { usePosts } from './usePosts';
-import type { Bus } from '../../terminal';
-import type { HeistEvents } from '../heist/events';
-import type { MissionProgress } from '../heist/mission';
+import { usePosts } from '../hooks/usePosts';
+import type { Bus } from '../../../terminal';
+import type { HeistEvents } from '../../heist/events';
+import type { MissionProgress } from '../../heist/mission';
 import s from './Desktop.module.css';
 
 type Props = {
