@@ -9,7 +9,6 @@ const defaultArgs = () => ({
   posts: [] as MenuPost[],
   copyEmail: noop,
   restart: noop,
-  emailCopied: false,
 });
 
 const findMenu = (menus: Menu[], id: string) => menus.find(m => m.id === id)!;
@@ -34,10 +33,30 @@ describe('buildMenus: Henri', () => {
     expect(ids).toEqual(['about', 'sep-1', 'resume', 'copy-email', 'email-readonly']);
   });
 
-  it('Copy Email flips to "Email Address Copied" after copying', () => {
-    const copied = findMenu(buildMenus({ ...defaultArgs(), emailCopied: true }), 'henri');
-    const item = copied.items.find(i => i.id === 'copy-email')!;
-    expect('label' in item ? item.label : '').toBe('Email Address Copied');
+  it('Copy Email carries ⌘E and a confirm label; the row label itself does not flip', () => {
+    const henri = findMenu(buildMenus(defaultArgs()), 'henri');
+    const item = henri.items.find(i => i.id === 'copy-email')!;
+    expect(item.kind).toBe('action');
+    if (item.kind !== 'action') return;
+    expect(item.label).toBe('Copy Email Address');
+    expect(item.shortcut).toBe('⌘E');
+    expect(item.confirm).toEqual({ label: 'Email Address Copied' });
+  });
+
+  it('no other action item declares a confirm', () => {
+    const walk = (items: readonly MenuItem[]): MenuItem[] => {
+      const out: MenuItem[] = [];
+      for (const item of items) {
+        out.push(item);
+        if (item.kind === 'submenu') out.push(...walk(item.items));
+      }
+      return out;
+    };
+    const actions = buildMenus(defaultArgs())
+      .flatMap(m => walk(m.items))
+      .filter((it): it is Extract<MenuItem, { kind: 'action' }> => it.kind === 'action');
+    const withConfirm = actions.filter(a => a.confirm);
+    expect(withConfirm.map(a => a.id)).toEqual(['copy-email']);
   });
 
   it('⌘R and ⌘E shortcut labels are present', () => {

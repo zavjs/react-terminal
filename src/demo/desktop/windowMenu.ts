@@ -51,13 +51,13 @@ export const buildWindowMenu = (
         kind: 'action',
         id: 'swap',
         label: 'Swap Panes',
-        onSelect: () => getHandle()?.swap(),
+        onSelect: () => { getHandle()?.swap(); },
       });
       items.push({
         kind: 'action',
         id: 'unsplit',
         label: 'Unsplit',
-        onSelect: () => getHandle()?.unsplit(),
+        onSelect: () => { getHandle()?.unsplit(); },
       });
     } else {
       items.push({ kind: 'disabled', id: 'swap', label: 'Swap Panes' });
@@ -72,7 +72,7 @@ export const buildWindowMenu = (
     id: 'new-tab',
     label: 'New Tab',
     shortcut: '⌘T',
-    onSelect: () => getHandle()?.newTab(),
+    onSelect: () => { getHandle()?.newTab(); },
   });
 
   return { id: 'window', title: 'Window', items };

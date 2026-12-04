@@ -17,11 +17,8 @@ type Props = {
   children: ReactNode;
 };
 
-const EMAIL_FLASH_MS = 1600;
-
 export const Desktop = ({ bus, windowMenu, children }: Props) => {
   const posts = usePosts();
-  const [emailCopied, setEmailCopied] = useState(false);
   const [mission, setMission] = useState<MissionProgress | null>(null);
 
   useEffect(() => {
@@ -32,21 +29,20 @@ export const Desktop = ({ bus, windowMenu, children }: Props) => {
     return () => { off(); offReset(); };
   }, [bus]);
 
-  const copyEmail = useMemo(() => () => {
-    if (typeof navigator === 'undefined' || !navigator.clipboard) return;
-    navigator.clipboard.writeText(AUTHOR_EMAIL)
-      .then(() => {
-        setEmailCopied(true);
-        setTimeout(() => setEmailCopied(false), EMAIL_FLASH_MS);
-      })
-      .catch(() => {});
+  // Return the clipboard promise so the menu component can distinguish
+  // success from failure. A missing clipboard API counts as failure.
+  const copyEmail = useMemo(() => (): Promise<void> => {
+    if (typeof navigator === 'undefined' || !navigator.clipboard) {
+      return Promise.reject(new Error('clipboard API unavailable'));
+    }
+    return navigator.clipboard.writeText(AUTHOR_EMAIL);
   }, []);
 
   const restart = useMemo(() => () => bus.send('heist:restart'), [bus]);
 
   const menus = useMemo(
-    () => buildMenus({ posts, copyEmail, restart, emailCopied, windowMenu }),
-    [posts, copyEmail, restart, emailCopied, windowMenu],
+    () => buildMenus({ posts, copyEmail, restart, windowMenu }),
+    [posts, copyEmail, restart, windowMenu],
   );
 
   return (

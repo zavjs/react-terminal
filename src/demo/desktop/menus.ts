@@ -18,7 +18,17 @@ export const MAX_RECENT_POSTS = 5;
 
 export type MenuItem =
   | { kind: 'link'; id: string; label: string; href: string; shortcut?: string; favicon?: boolean }
-  | { kind: 'action'; id: string; label: string; shortcut?: string; onSelect: () => void }
+  | {
+      kind: 'action';
+      id: string;
+      label: string;
+      shortcut?: string;
+      onSelect: () => void | Promise<void>;
+      /** Keep the menu open, blink the row, and show this confirmation when
+       *  onSelect resolves. A rejected promise clears the blink without
+       *  showing the confirm label. */
+      confirm?: { label: string };
+    }
   | { kind: 'check'; id: string; label: string; shortcut?: string; checked: boolean; onSelect?: () => void }
   | { kind: 'disabled'; id: string; label: string; shortcut?: string }
   | { kind: 'submenu'; id: string; label: string; items: MenuItem[] }
@@ -28,10 +38,8 @@ export type Menu = { id: string; title: string; items: MenuItem[] };
 
 type BuildArgs = {
   posts: MenuPost[];
-  copyEmail: () => void;
+  copyEmail: () => void | Promise<void>;
   restart: () => void;
-  /** When true, the Copy Email item temporarily becomes "Email Address Copied". */
-  emailCopied: boolean;
   /** Optional Window menu built from the TerminalLayout snapshot. */
   windowMenu?: Menu;
 };
@@ -47,7 +55,7 @@ const postItem = (post: MenuPost, idPrefix: string): MenuItem => ({
   favicon: true,
 });
 
-const buildHenri = ({ copyEmail, emailCopied }: BuildArgs): Menu => ({
+const buildHenri = ({ copyEmail }: BuildArgs): Menu => ({
   id: 'henri',
   title: 'Henri Zavareze',
   items: [
@@ -57,9 +65,10 @@ const buildHenri = ({ copyEmail, emailCopied }: BuildArgs): Menu => ({
     {
       kind: 'action',
       id: 'copy-email',
-      label: emailCopied ? 'Email Address Copied' : 'Copy Email Address',
+      label: 'Copy Email Address',
       shortcut: '⌘E',
       onSelect: copyEmail,
+      confirm: { label: 'Email Address Copied' },
     },
     { kind: 'disabled', id: 'email-readonly', label: AUTHOR_EMAIL },
   ],
