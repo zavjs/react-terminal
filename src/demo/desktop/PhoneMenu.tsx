@@ -196,7 +196,7 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [state.open, state.path.length]);
+  }, [state.open, state.path]);
 
   // After a collapse, focus the surviving trigger so the keyboard position is
   // kept. Runs on every path change; a null target is a no-op.
