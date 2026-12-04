@@ -237,18 +237,26 @@ const DesktopMenu = ({ menus, mission }: Props) => {
   );
 
   // Confirm animation timers: every pending tick is kept here so close /
-  // unmount can cancel the whole chain atomically.
+  // unmount can cancel the whole chain atomically. The `confirmSession` token
+  // guards async continuations (an in-flight `await item.onSelect()` can't be
+  // cleared by `clearTimeout`); every scheduled callback compares the token
+  // it captured against the current one and bails if the session changed.
   const confirmTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const confirmSession = useRef(0);
   const clearConfirmTimers = useCallback(() => {
     confirmTimers.current.forEach(clearTimeout);
     confirmTimers.current = [];
   }, []);
-
-  const close = useCallback(() => {
+  const invalidateConfirm = useCallback(() => {
+    confirmSession.current += 1;
     clearConfirmTimers();
     setStatusText('');
-    dispatch({ type: 'close' });
   }, [clearConfirmTimers]);
+
+  const close = useCallback(() => {
+    invalidateConfirm();
+    dispatch({ type: 'close' });
+  }, [invalidateConfirm]);
 
   // Grace period for submenu close: a sibling-row mouseenter arms a timer the
   // submenu panel cancels when the pointer arrives. Without this the pointer's
@@ -268,7 +276,7 @@ const DesktopMenu = ({ menus, mission }: Props) => {
       dispatch({ type: 'closeSub' });
     }, 180);
   }, [cancelCloseSub]);
-  useEffect(() => () => { cancelCloseSub(); clearConfirmTimers(); }, [cancelCloseSub, clearConfirmTimers]);
+  useEffect(() => () => { cancelCloseSub(); invalidateConfirm(); }, [cancelCloseSub, invalidateConfirm]);
 
   // Move DOM focus to track reducer state: submenu takes priority when open.
   useEffect(() => {
@@ -293,23 +301,30 @@ const DesktopMenu = ({ menus, mission }: Props) => {
     if (item.kind === 'action' && item.confirm) {
       const { confirm } = item;
       clearConfirmTimers();
+      const mySession = confirmSession.current;
+      const stillCurrent = () => confirmSession.current === mySession;
       // off, on, off, on, then invoke. Four 70ms phases.
       const phases: ConfirmPhase[] = ['blinkOff', 'blinkOn', 'blinkOff', 'blinkOn'];
       phases.forEach((phase, i) => {
         confirmTimers.current.push(setTimeout(() => {
+          if (!stillCurrent()) return;
           dispatch({ type: 'confirmPhase', itemId: item.id, phase });
         }, i * BLINK_STEP_MS));
       });
       confirmTimers.current.push(setTimeout(async () => {
+        if (!stillCurrent()) return;
         try {
           await Promise.resolve(item.onSelect());
+          if (!stillCurrent()) return;
           dispatch({ type: 'confirmPhase', itemId: item.id, phase: 'done' });
           setStatusText(confirm.successStatus);
           confirmTimers.current.push(setTimeout(() => {
+            if (!stillCurrent()) return;
             dispatch({ type: 'confirmClear' });
             setStatusText('');
           }, CONFIRM_HOLD_MS));
         } catch {
+          if (!stillCurrent()) return;
           dispatch({ type: 'confirmClear' });
           setStatusText(confirm.failureStatus);
         }
@@ -342,12 +357,16 @@ const DesktopMenu = ({ menus, mission }: Props) => {
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       if (inSub) dispatch({ type: 'closeSub' });
-      else dispatch({ type: 'openFromBar', menuId: neighborMenu(menus, open, -1) });
+      else {
+        invalidateConfirm();
+        dispatch({ type: 'openFromBar', menuId: neighborMenu(menus, open, -1) });
+      }
       return;
     }
     if (e.key === 'ArrowRight') {
       e.preventDefault();
       if (inSub) return; // ArrowRight inside a submenu does nothing (no deeper nesting)
+      invalidateConfirm();
       dispatch({ type: 'openFromBar', menuId: neighborMenu(menus, open, 1) });
       return;
     }
@@ -388,15 +407,13 @@ const DesktopMenu = ({ menus, mission }: Props) => {
 
   const onTitleClick = (menuId: string) => (e: ReactMouseEvent) => {
     e.stopPropagation();
-    clearConfirmTimers();
-    setStatusText('');
+    invalidateConfirm();
     dispatch({ type: 'toggle', menuId });
   };
 
   const onTitleHover = (menuId: string) => () => {
     if (state.openMenu !== null && state.openMenu !== menuId) {
-      clearConfirmTimers();
-      setStatusText('');
+      invalidateConfirm();
     }
     dispatch({ type: 'hoverTitle', menuId });
   };
@@ -407,8 +424,7 @@ const DesktopMenu = ({ menus, mission }: Props) => {
       // Stop bubble to onBarKeyDown: openFromBar already lands on focus 0,
       // a parallel focusMove would push it past the first item.
       e.stopPropagation();
-      clearConfirmTimers();
-      setStatusText('');
+      invalidateConfirm();
       dispatch({ type: 'openFromBar', menuId });
     }
   };

@@ -311,6 +311,34 @@ describe('PhoneMenu: confirm animation on action rows', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
+
+  it('closing the panel with the brand mid-blink invalidates the session; reopen is clean', async () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn(() => Promise.resolve());
+    const { container } = render(<PhoneMenu menus={makeConfirmMenus(onSelect)} mission={null} />);
+    openCopyRow(container);
+    act(() => { fireEvent.click(rowByLabel(container, 'Copy Email Address')); });
+
+    // Close via brand before the blink completes.
+    act(() => { vi.advanceTimersByTime(100); });
+    const brand = container.querySelector<HTMLButtonElement>('button[aria-controls="phone-menu-panel"]')!;
+    act(() => { fireEvent.click(brand); });
+
+    // Advance past when the write would have been dispatched.
+    act(() => { vi.advanceTimersByTime(2500); });
+    await flush();
+    expect(onSelect).not.toHaveBeenCalled();
+
+    const status = container.querySelector('[role="status"]')!;
+    expect(status.textContent).toBe('');
+
+    // Reopen: original label, no confirm state inherited.
+    openCopyRow(container);
+    const reopened = rowByLabel(container, 'Copy Email Address');
+    expect(reopened.getAttribute('data-confirm')).toBeNull();
+    expect(reopened.getAttribute('aria-disabled')).toBeNull();
+    vi.useRealTimers();
+  });
 });
 
 describe('MenuBar breakpoint switching', () => {

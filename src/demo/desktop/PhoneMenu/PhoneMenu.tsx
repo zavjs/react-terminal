@@ -178,12 +178,21 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
   const brandRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const [statusText, setStatusText] = useState('');
-  // Confirm animation timers: cancel atomically on close / unmount.
+  // Confirm animation timers plus a session token. `clearTimeout` can't
+  // cancel an in-flight `await item.onSelect()`; every scheduled callback
+  // compares the token it captured against the current one and bails if
+  // the session changed.
   const confirmTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const confirmSession = useRef(0);
   const clearConfirmTimers = useCallback(() => {
     confirmTimers.current.forEach(clearTimeout);
     confirmTimers.current = [];
   }, []);
+  const invalidateConfirm = useCallback(() => {
+    confirmSession.current += 1;
+    clearConfirmTimers();
+    setStatusText('');
+  }, [clearConfirmTimers]);
   // Carries the id of the row that should take focus after a collapse so the
   // keyboard user doesn't lose their position when Escape removes the focused
   // link under an expanded submenu.
@@ -209,15 +218,14 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
         focusAfterCollapseRef.current = state.path[state.path.length - 1];
         dispatch({ type: 'collapseFrom', level: state.path.length - 1 });
       } else {
-        clearConfirmTimers();
-        setStatusText('');
+        invalidateConfirm();
         dispatch({ type: 'close' });
         brandRef.current?.focus();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [state.open, state.path, clearConfirmTimers]);
+  }, [state.open, state.path, invalidateConfirm]);
 
   // After a collapse, focus the surviving trigger so the keyboard position is
   // kept. Runs on every path change; a null target is a no-op.
@@ -231,13 +239,12 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
     el?.focus();
   }, [state.path, state.open]);
 
-  useEffect(() => () => clearConfirmTimers(), [clearConfirmTimers]);
+  useEffect(() => () => invalidateConfirm(), [invalidateConfirm]);
 
   const close = useCallback(() => {
-    clearConfirmTimers();
-    setStatusText('');
+    invalidateConfirm();
     dispatch({ type: 'close' });
-  }, [clearConfirmTimers]);
+  }, [invalidateConfirm]);
 
   const onInvokeAction = useCallback((item: MenuItem) => {
     if (item.kind !== 'action' && item.kind !== 'check') return;
@@ -247,22 +254,29 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
     if (item.kind === 'action' && item.confirm) {
       const { confirm } = item;
       clearConfirmTimers();
+      const mySession = confirmSession.current;
+      const stillCurrent = () => confirmSession.current === mySession;
       const phases: ConfirmPhase[] = ['blinkOff', 'blinkOn', 'blinkOff', 'blinkOn'];
       phases.forEach((phase, i) => {
         confirmTimers.current.push(setTimeout(() => {
+          if (!stillCurrent()) return;
           dispatch({ type: 'confirmPhase', itemId: item.id, phase });
         }, i * BLINK_STEP_MS));
       });
       confirmTimers.current.push(setTimeout(async () => {
+        if (!stillCurrent()) return;
         try {
           await Promise.resolve(item.onSelect());
+          if (!stillCurrent()) return;
           dispatch({ type: 'confirmPhase', itemId: item.id, phase: 'done' });
           setStatusText(confirm.successStatus);
           confirmTimers.current.push(setTimeout(() => {
+            if (!stillCurrent()) return;
             dispatch({ type: 'confirmClear' });
             setStatusText('');
           }, CONFIRM_HOLD_MS));
         } catch {
+          if (!stillCurrent()) return;
           dispatch({ type: 'confirmClear' });
           setStatusText(confirm.failureStatus);
         }
@@ -275,7 +289,13 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
     close();
   }, [state.confirm, clearConfirmTimers, close]);
 
-  const onBrandClick = () => dispatch(state.open ? { type: 'close' } : { type: 'open' });
+  // Brand toggles the disclosure. When it's a close action, go through the
+  // `close` helper so pending confirmation timers get cancelled and the
+  // session token advances.
+  const onBrandClick = () => {
+    if (state.open) close();
+    else dispatch({ type: 'open' });
+  };
 
   const onBrandKeyDown = (e: ReactKeyboardEvent) => {
     // ArrowDown opens the panel (keyboard affordance mirroring the desktop

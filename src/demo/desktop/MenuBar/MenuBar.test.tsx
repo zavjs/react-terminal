@@ -272,4 +272,56 @@ describe('MenuBar: confirm animation on action rows', () => {
     expect(reopened.textContent).toContain('⌘E');
     vi.useRealTimers();
   });
+
+  it('closing mid-blink invalidates the session: onSelect is skipped and reopen is clean', async () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn(() => Promise.resolve());
+    const { container } = render(<MenuBar menus={makeConfirmMenus(onSelect)} mission={null} />);
+    openHenri(container);
+    act(() => { fireEvent.click(rowByLabel(container, 'Copy Email Address')); });
+    // Close with Escape before the 280ms blink completes.
+    act(() => { vi.advanceTimersByTime(100); });
+    const nav = container.querySelector('nav')!;
+    key(nav, 'Escape');
+
+    // Advance well past when the write would have been dispatched.
+    act(() => { vi.advanceTimersByTime(2500); });
+    await flush();
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // Status region stays empty; reopening the menu shows the original row.
+    const status = container.querySelector('[role="status"]')!;
+    expect(status.textContent).toBe('');
+    openHenri(container);
+    const reopened = rowByLabel(container, 'Copy Email Address');
+    expect(reopened.getAttribute('data-confirm')).toBeNull();
+    expect(reopened.getAttribute('aria-disabled')).toBeNull();
+    expect(reopened.textContent).toContain('⌘E');
+    vi.useRealTimers();
+  });
+
+  it('ArrowRight menu switch cancels a pending confirmation', async () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn(() => Promise.resolve());
+    const { container } = render(<MenuBar menus={makeConfirmMenus(onSelect)} mission={null} />);
+    openHenri(container);
+    act(() => { fireEvent.click(rowByLabel(container, 'Copy Email Address')); });
+    act(() => { vi.advanceTimersByTime(100); });
+
+    // Switch to the sibling menu via ArrowRight while the blink is still running.
+    const nav = container.querySelector('nav')!;
+    key(nav, 'ArrowRight');
+
+    act(() => { vi.advanceTimersByTime(2500); });
+    await flush();
+    expect(onSelect).not.toHaveBeenCalled();
+
+    const status = container.querySelector('[role="status"]')!;
+    expect(status.textContent).toBe('');
+
+    // The sibling menu is open and unaffected.
+    const other = container.querySelectorAll('button[aria-haspopup="menu"]')[1];
+    expect(other.getAttribute('aria-expanded')).toBe('true');
+    vi.useRealTimers();
+  });
 });
