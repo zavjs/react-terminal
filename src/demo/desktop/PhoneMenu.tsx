@@ -278,7 +278,10 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
   const onBrandClick = () => dispatch(state.open ? { type: 'close' } : { type: 'open' });
 
   const onBrandKeyDown = (e: ReactKeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+    // ArrowDown opens the panel (keyboard affordance mirroring the desktop
+    // menu). Enter and Space must fall through to the native button click so
+    // the disclosure can also close with the keyboard.
+    if (e.key === 'ArrowDown') {
       e.preventDefault();
       dispatch({ type: 'open' });
     }

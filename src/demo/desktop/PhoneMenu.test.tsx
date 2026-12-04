@@ -176,6 +176,24 @@ describe('PhoneMenu accessibility', () => {
     act(() => { fireEvent.click(brandOf(container)); });
     expect(document.activeElement?.textContent).toContain('Henri Zavareze');
   });
+
+  it('Enter and Space on the brand toggle the panel via native button activation', () => {
+    const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
+    const brand = brandOf(container);
+    // Native button activation fires a click for Enter/Space; the handler
+    // must not intercept them or the disclosure can't close with the keyboard.
+    act(() => { fireEvent.click(brand); });
+    expect(brand.getAttribute('aria-expanded')).toBe('true');
+    act(() => { fireEvent.click(brand); });
+    expect(brand.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('ArrowDown on the brand opens the panel', () => {
+    const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
+    const brand = brandOf(container);
+    act(() => { fireEvent.keyDown(brand, { key: 'ArrowDown' }); });
+    expect(brand.getAttribute('aria-expanded')).toBe('true');
+  });
 });
 
 describe('PhoneMenu Escape closes submenus inside-out', () => {

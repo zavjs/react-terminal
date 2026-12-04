@@ -19,14 +19,23 @@ export const nextGeneratedKey = (
 type SeededTabInput = Pick<Tab, 'id'> & { cfg?: TabConfig; label: string };
 
 const TAB_N_PATTERN = /^tab-(\d+)$/;
+/** Safe counter ceiling. Anything at or above this risks floating-point
+ *  stall when the reducer does `counter + 1` (the result equals the input),
+ *  which would make addTab repeat the same key forever. One million headroom
+ *  below MAX_SAFE_INTEGER is plenty for any real session. */
+const SAFE_COUNTER_CEILING = Number.MAX_SAFE_INTEGER - 1_000_000;
 
-/** Highest `n` across any `tab-<n>` key in the iterable, or -1 if none. */
+/** Highest `n` across any `tab-<n>` key in the iterable, bounded by
+ *  SAFE_COUNTER_CEILING. Suffixes above the ceiling are opaque: they stay as
+ *  the host's key, but they don't move the counter, because an incremented
+ *  counter near MAX_SAFE_INTEGER can no longer advance. Returns -1 if none. */
 const highestTabN = (keys: Iterable<string>): number => {
   let max = -1;
   for (const k of keys) {
     const m = TAB_N_PATTERN.exec(k);
     if (!m) continue;
     const n = Number(m[1]);
+    if (n > SAFE_COUNTER_CEILING) continue;
     if (n > max) max = n;
   }
   return max;

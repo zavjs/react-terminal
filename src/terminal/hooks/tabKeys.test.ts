@@ -63,6 +63,21 @@ describe('seedTabKeys', () => {
     expect(keyCounter).toBe(6);
   });
 
+  it('ignores an oversized host tab-<n> so the counter stays in incrementable range', () => {
+    // A suffix near Number.MAX_SAFE_INTEGER would stall `counter + 1`
+    // (float precision), making addTab repeat the same key forever. Oversized
+    // host keys keep their value but do not move the counter.
+    const huge = `tab-${Number.MAX_SAFE_INTEGER}`;
+    const { tabs, keyCounter } = seedTabKeys([
+      { id: 'a', cfg: { label: 'A', key: huge }, label: 'A' },
+      { id: 'b', label: 'B' },
+    ]);
+    expect(tabs[0].key).toBe(huge);
+    expect(keyCounter).toBe(2);
+    // The next generated key (counter + 1 cycle) advances normally.
+    expect(keyCounter + 1).toBe(3);
+  });
+
   it('reports duplicate explicit keys and falls back to a generated key for the second occurrence', () => {
     const { tabs, duplicates } = seedTabKeys([
       { id: 'a', cfg: { label: 'A', key: 'alpha' }, label: 'A' },
