@@ -18,6 +18,20 @@ export const nextGeneratedKey = (
 
 type SeededTabInput = Pick<Tab, 'id'> & { cfg?: TabConfig; label: string };
 
+const TAB_N_PATTERN = /^tab-(\d+)$/;
+
+/** Highest `n` across any `tab-<n>` key in the iterable, or -1 if none. */
+const highestTabN = (keys: Iterable<string>): number => {
+  let max = -1;
+  for (const k of keys) {
+    const m = TAB_N_PATTERN.exec(k);
+    if (!m) continue;
+    const n = Number(m[1]);
+    if (n > max) max = n;
+  }
+  return max;
+};
+
 /** Seed a tab list from `TabConfig[]` with collision-proof keys.
  *
  * Rules (match spec section 3.1):
@@ -27,9 +41,9 @@ type SeededTabInput = Pick<Tab, 'id'> & { cfg?: TabConfig; label: string };
  *    later duplicates fall back to generation. Reported in `duplicates`.
  *  - A generated key that would collide with any explicit key advances to the
  *    next free `tab-<n>`.
- *  - `keyCounter` is set so subsequent `addTab` calls start at `inputs.length`
- *    or higher; `nextGeneratedKey` handles any remaining skipping at addTab
- *    time. */
+ *  - `keyCounter` starts past both `inputs.length` and any host-supplied
+ *    `tab-<n>`, so `tab-<keyCounter>` at addTab time cannot collide with a
+ *    seeded key, live or closed. */
 export const seedTabKeys = (
   inputs: readonly SeededTabInput[],
 ): { tabs: Tab[]; keyCounter: number; duplicates: string[] } => {
@@ -61,5 +75,6 @@ export const seedTabKeys = (
     return { id: input.id, key, label: input.label, program: cfg?.program };
   });
 
-  return { tabs, keyCounter: inputs.length, duplicates };
+  const keyCounter = Math.max(inputs.length, highestTabN(used) + 1);
+  return { tabs, keyCounter, duplicates };
 };

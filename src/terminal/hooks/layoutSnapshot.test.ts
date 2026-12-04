@@ -11,7 +11,6 @@ const baseState = (overrides?: Partial<LayoutState>): LayoutState => ({
   split: null,
   tabCounter: 4,
   keyCounter: 3,
-  issuedKeys: new Set(['alpha', 'bravo', 'tab-2']),
   narrow: false,
   ...overrides,
 });

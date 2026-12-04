@@ -2,19 +2,15 @@ import type { Tab, Split } from '../split/types';
 import { SPLIT_RATIO_MIN, SPLIT_RATIO_MAX } from '../split/constants';
 import type { DropAction } from '../split/dropAction';
 import type { Program } from '../types';
-import { nextGeneratedKey } from './tabKeys';
-
 export type LayoutState = {
   tabList: Tab[];
   activeId: string;
   split: Split;
   tabCounter: number;
-  /** Monotonic counter feeding generated tab keys. Never reused. */
+  /** Monotonic counter feeding generated tab keys. Seeded past the highest
+   *  `tab-<n>` the host passed in, then bumped by 1 on every addTab, so a
+   *  generated key never repeats, even after the live tab is closed. */
   keyCounter: number;
-  /** Every key ever issued in this session, live or closed. Guards against
-   *  reuse after a close: scanning `tabList` alone would let a closed key
-   *  reappear in snapshots and confuse any external map keyed on it. */
-  issuedKeys: ReadonlySet<string>;
   narrow: boolean;
 };
 
@@ -106,15 +102,12 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
 
     case 'addTab': {
       const label = action.label ?? `Terminal ${state.tabCounter}`;
-      // Skip every key ever issued in this session, not just the live ones.
-      // Scanning `tabList` alone would let a key reappear after its tab was
-      // closed, breaking the session-wide "never reused" guarantee.
-      const { key, nextCounter } = nextGeneratedKey(state.issuedKeys, state.keyCounter);
-      const nextIssued = new Set(state.issuedKeys);
-      nextIssued.add(key);
+      // Counter is seeded past every host-supplied `tab-<n>` and only ever
+      // grows, so `tab-<keyCounter>` never collides with a live or closed key.
+      const key = `tab-${state.keyCounter}`;
       // When a split is open, a plain focus change would leave the new tab
       // hidden. Replace the slot that currently holds activeId so the new tab
-      // actually renders — the same rule `activate` uses for hidden targets.
+      // actually renders, the same rule `activate` uses for hidden targets.
       const nextSplit = state.split && !state.narrow
         ? replaceSlot(state.split, state.activeId, action.id)
         : state.split;
@@ -127,8 +120,7 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
         activeId: action.id,
         split: nextSplit,
         tabCounter: state.tabCounter + 1,
-        keyCounter: nextCounter,
-        issuedKeys: nextIssued,
+        keyCounter: state.keyCounter + 1,
       };
     }
 

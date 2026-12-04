@@ -11,7 +11,6 @@ const baseState = (overrides?: Partial<LayoutState>): LayoutState => ({
   split: null,
   tabCounter: 4,
   keyCounter: 3,
-  issuedKeys: new Set(['A', 'B', 'C']),
   narrow: false,
   ...overrides,
 });
@@ -121,21 +120,20 @@ describe('addTab and rename', () => {
   });
 
   it('addTab does not reuse a seeded numeric key even after its tab is closed', () => {
-    // Seed holds an explicit `tab-2`; counter starts at 2 and issuedKeys
-    // carries tab-2. Closing that tab must not free tab-2 for reuse.
+    // Seed holds an explicit `tab-2`; the counter is pre-advanced past it so
+    // closing that tab cannot free tab-2 for reuse.
     let s: LayoutState = {
       tabList: [tab('a', { key: 'tab-0' }), tab('b', { key: 'tab-2' })],
       activeId: 'a',
       split: null,
       tabCounter: 3,
-      keyCounter: 2,
-      issuedKeys: new Set(['tab-0', 'tab-2']),
+      keyCounter: 3,
       narrow: false,
     };
     s = layoutReducer(s, { type: 'closeTab', id: 'b' });
     s = layoutReducer(s, { type: 'addTab', id: 'c' });
     const keys = s.tabList.map(t => t.key);
-    // The second live key must not be `tab-2` — that one was issued earlier.
+    // The second live key must not be `tab-2` since that was already issued.
     expect(keys).toEqual(['tab-0', 'tab-3']);
   });
 

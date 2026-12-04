@@ -54,6 +54,15 @@ describe('seedTabKeys', () => {
     expect(new Set(tabs.map(t => t.key)).size).toBe(tabs.length);
   });
 
+  it('keyCounter starts past the highest host-supplied tab-<n>', () => {
+    // inputs.length is 2, but an explicit `tab-5` pushes the counter to 6.
+    const { keyCounter } = seedTabKeys([
+      { id: 'a', cfg: { label: 'A', key: 'tab-5' }, label: 'A' },
+      { id: 'b', label: 'B' },
+    ]);
+    expect(keyCounter).toBe(6);
+  });
+
   it('reports duplicate explicit keys and falls back to a generated key for the second occurrence', () => {
     const { tabs, duplicates } = seedTabKeys([
       { id: 'a', cfg: { label: 'A', key: 'alpha' }, label: 'A' },

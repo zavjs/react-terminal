@@ -119,6 +119,12 @@
   color: #8A8A8A;
 }
 
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 .mark {
   width: 16px;
   display: inline-flex;

@@ -47,6 +47,15 @@ const setMatchMedia = (matches: boolean) => {
   });
 };
 
+const brandOf = (container: HTMLElement) =>
+  container.querySelector<HTMLButtonElement>('button[aria-controls="phone-menu-panel"]')!;
+
+const panelOf = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>('#phone-menu-panel');
+
+const buttonByLabel = (container: HTMLElement, label: string) =>
+  Array.from(container.querySelectorAll('button')).find(b => b.textContent?.startsWith(label))!;
+
 describe('PhoneMenu rendering', () => {
   it('bar shows identicon, name and mission; other menu titles are not rendered', () => {
     const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
@@ -59,8 +68,7 @@ describe('PhoneMenu rendering', () => {
 
   it('tap the brand opens the phone menu and lists all six top-level menus', () => {
     const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
-    const brand = container.querySelector('button[aria-haspopup="menu"]')!;
-    act(() => { fireEvent.click(brand); });
+    act(() => { fireEvent.click(brandOf(container)); });
     for (const title of ['Henri Zavareze', 'Projects', 'Writing', 'Links', 'Heist', 'Window']) {
       expect(container.textContent).toContain(title);
     }
@@ -68,37 +76,29 @@ describe('PhoneMenu rendering', () => {
 
   it('only one group is open at a time (accordion)', () => {
     const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
-    const brand = container.querySelector('button[aria-haspopup="menu"]')!;
-    act(() => { fireEvent.click(brand); });
+    act(() => { fireEvent.click(brandOf(container)); });
 
-    const findByLabel = (label: string) =>
-      Array.from(container.querySelectorAll('button')).find(b => b.textContent?.startsWith(label))!;
-
-    act(() => { fireEvent.click(findByLabel('Writing')); });
+    act(() => { fireEvent.click(buttonByLabel(container, 'Writing')); });
     expect(container.textContent).toContain('Post 1');
-    act(() => { fireEvent.click(findByLabel('Projects')); });
+    act(() => { fireEvent.click(buttonByLabel(container, 'Projects')); });
     expect(container.textContent).not.toContain('Post 1');
     expect(container.textContent).toContain('react-terminal');
   });
 
   it('opens Archive nested under Writing', () => {
     const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
-    act(() => { fireEvent.click(container.querySelector('button[aria-haspopup="menu"]')!); });
-    const findByLabel = (label: string) =>
-      Array.from(container.querySelectorAll('button')).find(b => b.textContent?.startsWith(label))!;
-    act(() => { fireEvent.click(findByLabel('Writing')); });
-    act(() => { fireEvent.click(findByLabel('Archive')); });
+    act(() => { fireEvent.click(brandOf(container)); });
+    act(() => { fireEvent.click(buttonByLabel(container, 'Writing')); });
+    act(() => { fireEvent.click(buttonByLabel(container, 'Archive')); });
     expect(container.textContent).toContain('Old 1');
   });
 
   it('selecting an action runs it and closes the whole menu', () => {
     const restart = vi.fn();
     const { container } = render(<PhoneMenu menus={sampleMenus(restart)} mission={null} />);
-    act(() => { fireEvent.click(container.querySelector('button[aria-haspopup="menu"]')!); });
-    const findByLabel = (label: string) =>
-      Array.from(container.querySelectorAll('button')).find(b => b.textContent?.startsWith(label))!;
-    act(() => { fireEvent.click(findByLabel('Heist')); });
-    act(() => { fireEvent.click(findByLabel('Restart Mission')); });
+    act(() => { fireEvent.click(brandOf(container)); });
+    act(() => { fireEvent.click(buttonByLabel(container, 'Heist')); });
+    act(() => { fireEvent.click(buttonByLabel(container, 'Restart Mission')); });
     expect(restart).toHaveBeenCalledTimes(1);
     // Menu closed: no "Restart Mission" row visible anymore.
     expect(container.textContent).not.toContain('Restart Mission');
@@ -106,33 +106,57 @@ describe('PhoneMenu rendering', () => {
 
   it('⌘ shortcuts are hidden on phone, year labels stay', () => {
     const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
-    act(() => { fireEvent.click(container.querySelector('button[aria-haspopup="menu"]')!); });
-    const findByLabel = (label: string) =>
-      Array.from(container.querySelectorAll('button')).find(b => b.textContent?.startsWith(label))!;
-    act(() => { fireEvent.click(findByLabel('Writing')); });
+    act(() => { fireEvent.click(brandOf(container)); });
+    act(() => { fireEvent.click(buttonByLabel(container, 'Writing')); });
     // Year present (annotation kept).
     expect(container.textContent).toContain('2025');
-    // No ⌘ anywhere in the menu.
-    const menu = container.querySelector('[role="menu"]')!;
-    expect(menu.textContent).not.toMatch(/⌘/);
+    // No ⌘ anywhere in the panel.
+    const panel = panelOf(container)!;
+    expect(panel.textContent).not.toMatch(/⌘/);
   });
 });
 
-describe('PhoneMenu keyboard accessibility', () => {
-  it('rows render with tabIndex=0 so Tab can reach them', () => {
+describe('PhoneMenu accessibility', () => {
+  it('uses the disclosure pattern: no menu roles anywhere', () => {
     const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
-    act(() => { fireEvent.click(container.querySelector('button[aria-haspopup="menu"]')!); });
-    const rows = container.querySelectorAll('[role="menu"] [role="menuitem"], [role="menu"] [role="menuitemcheckbox"]');
+    act(() => { fireEvent.click(brandOf(container)); });
+    expect(container.querySelector('[role="menu"]')).toBeNull();
+    expect(container.querySelector('[role="menubar"]')).toBeNull();
+    expect(container.querySelector('[role="menuitem"]')).toBeNull();
+    expect(container.querySelector('[role="menuitemcheckbox"]')).toBeNull();
+  });
+
+  it('brand button is a disclosure: aria-expanded reflects the open state', () => {
+    const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
+    const brand = brandOf(container);
+    expect(brand.getAttribute('aria-expanded')).toBe('false');
+    act(() => { fireEvent.click(brand); });
+    expect(brand.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('group rows expose aria-expanded', () => {
+    const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
+    act(() => { fireEvent.click(brandOf(container)); });
+    const writing = buttonByLabel(container, 'Writing');
+    expect(writing.getAttribute('aria-expanded')).toBe('false');
+    act(() => { fireEvent.click(writing); });
+    expect(buttonByLabel(container, 'Writing').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('interactive rows use native semantics (button or anchor) and stay tabbable', () => {
+    const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
+    act(() => { fireEvent.click(brandOf(container)); });
+    const rows = panelOf(container)!.querySelectorAll('button, a');
     expect(rows.length).toBeGreaterThan(0);
     rows.forEach(row => {
-      if (row.getAttribute('aria-disabled') === 'true') return;
-      expect(row.getAttribute('tabindex')).toBe('0');
+      // No explicit tabindex override; native buttons/anchors are tabbable by default.
+      expect(row.getAttribute('tabindex')).toBeNull();
     });
   });
 
   it('opening the menu moves focus to its first row', () => {
     const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
-    act(() => { fireEvent.click(container.querySelector('button[aria-haspopup="menu"]')!); });
+    act(() => { fireEvent.click(brandOf(container)); });
     expect(document.activeElement?.textContent).toContain('Henri Zavareze');
   });
 });
@@ -140,11 +164,9 @@ describe('PhoneMenu keyboard accessibility', () => {
 describe('PhoneMenu Escape closes submenus inside-out', () => {
   it('Escape inside a submenu returns focus to the surviving trigger', () => {
     const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
-    act(() => { fireEvent.click(container.querySelector('button[aria-haspopup="menu"]')!); });
-    const findByLabel = (label: string) =>
-      Array.from(container.querySelectorAll('button')).find(b => b.textContent?.startsWith(label))!;
-    act(() => { fireEvent.click(findByLabel('Writing')); });
-    act(() => { fireEvent.click(findByLabel('Archive')); });
+    act(() => { fireEvent.click(brandOf(container)); });
+    act(() => { fireEvent.click(buttonByLabel(container, 'Writing')); });
+    act(() => { fireEvent.click(buttonByLabel(container, 'Archive')); });
     // Move focus into the submenu to simulate a keyboard user who tabbed to "Old 1".
     const old1 = Array.from(container.querySelectorAll('a')).find(a => a.textContent?.includes('Old 1'))!;
     act(() => { (old1 as HTMLElement).focus(); });
@@ -155,11 +177,9 @@ describe('PhoneMenu Escape closes submenus inside-out', () => {
 
   it('Escape in a nested path collapses one level, then closes', () => {
     const { container } = render(<PhoneMenu menus={sampleMenus()} mission={null} />);
-    act(() => { fireEvent.click(container.querySelector('button[aria-haspopup="menu"]')!); });
-    const findByLabel = (label: string) =>
-      Array.from(container.querySelectorAll('button')).find(b => b.textContent?.startsWith(label))!;
-    act(() => { fireEvent.click(findByLabel('Writing')); });
-    act(() => { fireEvent.click(findByLabel('Archive')); });
+    act(() => { fireEvent.click(brandOf(container)); });
+    act(() => { fireEvent.click(buttonByLabel(container, 'Writing')); });
+    act(() => { fireEvent.click(buttonByLabel(container, 'Archive')); });
     expect(container.textContent).toContain('Old 1');
 
     act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
@@ -171,7 +191,7 @@ describe('PhoneMenu Escape closes submenus inside-out', () => {
     expect(container.textContent).not.toContain('Post 1');
     // Still open at top level (empty path), next Escape closes.
     act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
-    expect(container.querySelector('[role="menu"]')).toBeNull();
+    expect(panelOf(container)).toBeNull();
   });
 });
 

@@ -55,7 +55,6 @@ export const useTabs = ({ tabs, initialLayout, registry }: UseTabsArgs): UseTabs
       split,
       tabCounter: 2,
       keyCounter: seeded.keyCounter,
-      issuedKeys: new Set(seeded.tabs.map(t => t.key)),
       narrow: false,
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps

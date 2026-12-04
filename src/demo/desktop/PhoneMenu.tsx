@@ -33,33 +33,31 @@ type RowProps = {
   expanded: boolean;
   onActivate: () => void;
   onClose: () => void;
-  itemRef?: (el: HTMLElement | null) => void;
 };
 
-const Row = ({ item, level, expanded, onActivate, onClose, itemRef }: RowProps) => {
+// Native disclosure rows: a plain button/link/span per item kind, no menu
+// roles. Screen readers announce the accordion the way it actually behaves:
+// Tab moves between rows, Enter toggles a group, links follow their href.
+const Row = ({ item, level, expanded, onActivate, onClose }: RowProps) => {
   if (item.kind === 'separator') {
-    return <hr role="separator" className={s.separator} />;
+    return <hr className={s.separator} />;
   }
 
   const levelClass = level === 1 ? s.lvl1 : level === 2 ? s.lvl2 : undefined;
   const className = [s.row, levelClass].filter(Boolean).join(' ');
-  const common = {
-    role: item.kind === 'check' ? 'menuitemcheckbox' as const : 'menuitem' as const,
-    className,
-    'aria-disabled': item.kind === 'disabled' ? true : undefined,
-    'aria-checked': item.kind === 'check' ? item.checked : undefined,
-    'aria-expanded': item.kind === 'submenu' ? expanded : undefined,
-    'data-item-id': item.id,
-  };
   const mark = <span className={s.mark}>{renderMark(item)}</span>;
   const annotation = annotationOf(item);
   const ann = item.kind === 'submenu'
-    ? <span className={s.annotation}>{expanded ? '▾' : '▸'}</span>
+    ? <span className={s.annotation} aria-hidden>{expanded ? '▾' : '▸'}</span>
     : annotation ? <span className={s.annotation}>{annotation}</span> : null;
 
   if (item.kind === 'disabled') {
     return (
-      <span {...common} ref={itemRef as (el: HTMLSpanElement | null) => void} tabIndex={-1}>
+      <span
+        className={className}
+        aria-disabled
+        data-item-id={item.id}
+      >
         {mark}<span className={s.label}>{item.label}</span>{ann}
       </span>
     );
@@ -67,13 +65,12 @@ const Row = ({ item, level, expanded, onActivate, onClose, itemRef }: RowProps) 
   if (item.kind === 'link') {
     return (
       <a
-        {...common}
+        className={className}
         href={item.href}
         target="_blank"
         rel="noopener noreferrer"
         onClick={onClose}
-        tabIndex={0}
-        ref={itemRef as (el: HTMLAnchorElement | null) => void}
+        data-item-id={item.id}
       >
         {mark}<span className={s.label}>{item.label}</span>{ann}
       </a>
@@ -83,10 +80,10 @@ const Row = ({ item, level, expanded, onActivate, onClose, itemRef }: RowProps) 
     return (
       <button
         type="button"
-        {...common}
+        className={className}
+        aria-expanded={expanded}
         onClick={onActivate}
-        tabIndex={0}
-        ref={itemRef as (el: HTMLButtonElement | null) => void}
+        data-item-id={item.id}
       >
         {mark}<span className={s.label}>{item.label}</span>{ann}
       </button>
@@ -96,14 +93,14 @@ const Row = ({ item, level, expanded, onActivate, onClose, itemRef }: RowProps) 
   return (
     <button
       type="button"
-      {...common}
+      className={className}
+      aria-pressed={item.kind === 'check' ? item.checked : undefined}
       onClick={() => {
         if (item.kind === 'action') item.onSelect();
         else if (item.kind === 'check' && item.onSelect) item.onSelect();
         onClose();
       }}
-      tabIndex={0}
-      ref={itemRef as (el: HTMLButtonElement | null) => void}
+      data-item-id={item.id}
     >
       {mark}<span className={s.label}>{item.label}</span>{ann}
     </button>
@@ -131,11 +128,11 @@ type RowListProps = {
 const RowList = ({ items, level, path, dispatch, onClose }: RowListProps) => {
   const openId = path[level] ?? null;
   return (
-    <>
+    <ul className={s.list}>
       {items.map(item => {
         const expanded = item.kind === 'submenu' && openId === item.id;
         return (
-          <div key={item.id}>
+          <li key={item.id}>
             <Row
               item={item}
               level={level}
@@ -152,10 +149,10 @@ const RowList = ({ items, level, path, dispatch, onClose }: RowListProps) => {
                 onClose={onClose}
               />
             )}
-          </div>
+          </li>
         );
       })}
-    </>
+    </ul>
   );
 };
 
@@ -168,24 +165,24 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
   // link under an expanded submenu.
   const focusAfterCollapseRef = useRef<string | null>(null);
 
-  // Opening the menu moves focus to its first row so Tab lands inside it and
-  // screen readers announce the row immediately. Arrow-key traversal isn't
-  // speced for phones; native Tab order handles the rest.
+  // Opening the panel moves focus to its first interactive row so Tab lands
+  // inside it and screen readers announce the row immediately.
   useEffect(() => {
     if (!state.open) return;
     const first = menuRef.current?.querySelector<HTMLElement>(
-      '[role="menuitem"]:not([aria-disabled="true"]), [role="menuitemcheckbox"]:not([aria-disabled="true"])',
+      'button:not([aria-disabled="true"]), a[href]',
     );
     first?.focus();
   }, [state.open]);
 
-  // Escape anywhere on the page closes the menu and returns focus to the brand.
+  // Escape anywhere on the page collapses the current level, or closes the
+  // whole panel and returns focus to the brand.
   useEffect(() => {
     if (!state.open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (state.path.length > 0) {
-        // Target id for the next commit: the trigger whose panel is being
+        // Target id for the next render: the trigger whose panel is being
         // collapsed. The post-render effect below focuses that row.
         focusAfterCollapseRef.current = state.path[state.path.length - 1];
         dispatch({ type: 'collapseFrom', level: state.path.length - 1 });
@@ -226,14 +223,13 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
   const topLevelItems: MenuItem[] = menus.map(topLevelAsMenuItem);
 
   return (
-    <nav aria-label="Menu bar">
-      <div role="menubar" className={s.bar}>
+    <nav aria-label="Site navigation">
+      <div className={s.bar}>
         <button
           type="button"
           ref={brandRef}
-          role="menuitem"
-          aria-haspopup="menu"
           aria-expanded={state.open}
+          aria-controls="phone-menu-panel"
           className={s.brand}
           onClick={onBrandClick}
           onKeyDown={onBrandKeyDown}
@@ -252,7 +248,7 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
             className={s.scrim}
             onClick={close}
           />
-          <div role="menu" className={s.menu} ref={menuRef}>
+          <div id="phone-menu-panel" className={s.menu} ref={menuRef}>
             <RowList
               items={topLevelItems}
               level={0}
@@ -266,4 +262,3 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
     </nav>
   );
 };
-
