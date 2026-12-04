@@ -4,6 +4,7 @@ import { nanoid } from 'nanoid';
 import type { TabConfig, InitialLayout } from '../types';
 import type { Tab, Split } from '../split/types';
 import { resolveInitialLayout } from '../split/resolveInitialLayout';
+import { seedTabKeys } from './tabKeys';
 import {
   layoutReducer,
   visibleIdsOf,
@@ -19,6 +20,10 @@ type UseTabsArgs = {
 };
 
 export type UseTabsReturn = {
+  /** Raw reducer state. Consumers that need to derive the public snapshot
+   *  read from here so the narrow-aware `split` below can't hide the stored
+   *  split. */
+  state: LayoutState;
   tabList: Tab[];
   activeId: string;
   /** Narrow-aware split: `null` when the wrapper is narrow. */
@@ -34,12 +39,24 @@ export type UseTabsReturn = {
 
 export const useTabs = ({ tabs, initialLayout, registry }: UseTabsArgs): UseTabsReturn => {
   const initial = useMemo<LayoutState>(() => {
-    const seededTabs: Tab[] = Array.isArray(tabs) && tabs.length > 0
-      ? tabs.map(cfg => ({ id: nanoid(), label: cfg.label, program: cfg.program }))
+    const inputs = Array.isArray(tabs) && tabs.length > 0
+      ? tabs.map(cfg => ({ id: nanoid(), cfg, label: cfg.label }))
       : [{ id: nanoid(), label: 'Terminal 1' }];
+    const seeded = seedTabKeys(inputs);
+    if (import.meta.env.DEV && seeded.duplicates.length > 0) {
+      const dupes = Array.from(new Set(seeded.duplicates)).join(', ');
+      console.warn(`[react-terminal] Duplicate tab keys in TabConfig: ${dupes}. Kept the first, generated keys for the rest.`);
+    }
     const seededConfigs = Array.isArray(tabs) ? tabs : undefined;
-    const { activeId, split } = resolveInitialLayout(seededTabs, seededConfigs, initialLayout);
-    return { tabList: seededTabs, activeId, split, tabCounter: 2, narrow: false };
+    const { activeId, split } = resolveInitialLayout(seeded.tabs, seededConfigs, initialLayout);
+    return {
+      tabList: seeded.tabs,
+      activeId,
+      split,
+      tabCounter: 2,
+      keyCounter: seeded.keyCounter,
+      narrow: false,
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -71,6 +88,7 @@ export const useTabs = ({ tabs, initialLayout, registry }: UseTabsArgs): UseTabs
   }, [registry]);
 
   return {
+    state,
     tabList: state.tabList,
     activeId: state.activeId,
     split: effectiveSplit,

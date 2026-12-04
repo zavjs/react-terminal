@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { MutableRefObject } from 'react';
 import { useTabs } from './useTabs';
@@ -102,6 +102,68 @@ describe('useTabs: activateTab', () => {
     expect(result.result.current.split).not.toBeNull();
     expect(result.result.current.split!.first).toBe(idC);
     expect(result.result.current.visibleIds).not.toContain(idA);
+  });
+});
+
+describe('useTabs: tab keys', () => {
+  it('keeps the configured key when provided', () => {
+    const { result } = setup({
+      tabs: [{ label: 'A', key: 'alpha' }, { label: 'B', key: 'bravo' }],
+    });
+    expect(result.result.current.tabList.map(t => t.key)).toEqual(['alpha', 'bravo']);
+  });
+
+  it('falls back to tab-<index> keys when a config entry omits key', () => {
+    const { result } = setup({
+      tabs: [{ label: 'A' }, { label: 'B', key: 'bravo' }, { label: 'C' }],
+    });
+    expect(result.result.current.tabList.map(t => t.key)).toEqual(['tab-0', 'bravo', 'tab-2']);
+  });
+
+  it('uses tab-0 for the default single tab (tabs === true)', () => {
+    const { result } = setup({ tabs: true });
+    expect(result.result.current.tabList[0].key).toBe('tab-0');
+  });
+
+  it('addTab uses the shared counter that continues past seeded tabs and never reuses', () => {
+    const { result } = setup({
+      tabs: [{ label: 'A', key: 'alpha' }, { label: 'B' }],
+    });
+    act(() => { result.result.current.addTab(); });
+    expect(result.result.current.tabList[2].key).toBe('tab-2');
+    const openedId = result.result.current.tabList[2].id;
+    act(() => { result.result.current.closeTab(openedId); });
+    act(() => { result.result.current.addTab(); });
+    const lastKey = result.result.current.tabList[result.result.current.tabList.length - 1].key;
+    expect(lastKey).toBe('tab-3');
+  });
+
+  it('addTab skips a `tab-<n>` key that was reserved by TabConfig', () => {
+    const { result } = setup({
+      // Seeded entry 0 defaults to `tab-0`; the explicit `tab-5` reserves 5.
+      tabs: [{ label: 'A' }, { label: 'B', key: 'tab-5' }],
+    });
+    // Counter starts at inputs.length = 2. First addTab wants tab-2 (free),
+    // then tab-3, tab-4 — but tab-5 is reserved, so the fourth new tab should
+    // be tab-6, not tab-5.
+    act(() => { result.result.current.addTab(); });
+    act(() => { result.result.current.addTab(); });
+    act(() => { result.result.current.addTab(); });
+    act(() => { result.result.current.addTab(); });
+    const keys = result.result.current.tabList.map(t => t.key);
+    expect(keys).toContain('tab-5');
+    expect(keys).toContain('tab-6');
+    // All unique.
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('warns in dev when TabConfig has duplicate explicit keys', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    setup({ tabs: [{ label: 'A', key: 'alpha' }, { label: 'B', key: 'alpha' }] });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Duplicate tab keys'),
+    );
+    warn.mockRestore();
   });
 });
 

@@ -7,6 +7,10 @@ type UseSplitterArgs = {
   split: Split;
   dispatch: Dispatch<LayoutAction>;
   contentRef: RefObject<HTMLElement>;
+  /** Fired at pointerdown with the ratio before the drag. Lets consumers
+   *  hide intra-drag ratio changes from external observers. */
+  onDragStart?: (preRatio: number) => void;
+  onDragEnd?: () => void;
 };
 
 type UseSplitterReturn = {
@@ -14,13 +18,20 @@ type UseSplitterReturn = {
   onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => void;
 };
 
-export const useSplitter = ({ split, dispatch, contentRef }: UseSplitterArgs): UseSplitterReturn => {
+export const useSplitter = ({
+  split,
+  dispatch,
+  contentRef,
+  onDragStart,
+  onDragEnd,
+}: UseSplitterArgs): UseSplitterReturn => {
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = split;
     if (!current) return;
     event.preventDefault();
     const content = contentRef.current;
     if (!content) return;
+    onDragStart?.(current.ratio);
     let frameHandle = 0;
     let pendingClientX = event.clientX;
     let pendingClientY = event.clientY;
@@ -43,6 +54,7 @@ export const useSplitter = ({ split, dispatch, contentRef }: UseSplitterArgs): U
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       if (frameHandle) cancelAnimationFrame(frameHandle);
+      onDragEnd?.();
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);

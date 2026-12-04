@@ -5,9 +5,9 @@ import type { Tab } from './types';
 import type { TabConfig } from '../types';
 
 const makeTabs = (): Tab[] => [
-  { id: 'id-0', label: 'A' },
-  { id: 'id-1', label: 'B' },
-  { id: 'id-2', label: 'C' },
+  { id: 'id-0', key: 'alpha', label: 'A' },
+  { id: 'id-1', key: 'bravo', label: 'B' },
+  { id: 'id-2', key: 'tab-2', label: 'C' },
 ];
 
 const configs: TabConfig[] = [
@@ -26,7 +26,7 @@ describe('resolveInitialLayout', () => {
   });
 
   it('falls back to single pane when fewer than 2 tabs', () => {
-    const single: Tab[] = [{ id: 'only', label: 'A' }];
+    const single: Tab[] = [{ id: 'only', key: 'alpha', label: 'A' }];
     expect(resolveInitialLayout(single, [configs[0]], {
       direction: 'row',
       panes: [0, 1],

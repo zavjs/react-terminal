@@ -1,24 +1,31 @@
 import type { Tab, Split } from '../split/types';
 import { SPLIT_RATIO_MIN, SPLIT_RATIO_MAX } from '../split/constants';
 import type { DropAction } from '../split/dropAction';
-
+import type { Program } from '../types';
 export type LayoutState = {
   tabList: Tab[];
   activeId: string;
   split: Split;
   tabCounter: number;
+  /** Monotonic counter feeding generated tab keys. Seeded past the highest
+   *  `tab-<n>` the host passed in, then bumped by 1 on every addTab, so a
+   *  generated key never repeats, even after the live tab is closed. */
+  keyCounter: number;
   narrow: boolean;
 };
 
 export type LayoutAction =
   | { type: 'activate'; id: string }
-  | { type: 'addTab'; id: string }
+  | { type: 'addTab'; id: string; label?: string; program?: Program }
   | { type: 'closeTab'; id: string }
   | { type: 'rename'; id: string; label: string }
   | { type: 'markUnread'; id: string }
   | { type: 'setRatio'; ratio: number }
   | { type: 'setNarrow'; narrow: boolean }
-  | { type: 'applyDropAction'; action: DropAction };
+  | { type: 'applyDropAction'; action: DropAction }
+  | { type: 'split'; direction: 'row' | 'column'; with?: string }
+  | { type: 'swap' }
+  | { type: 'unsplit' };
 
 export const visibleIdsOf = (
   state: Pick<LayoutState, 'activeId' | 'split' | 'narrow'>,
@@ -45,6 +52,13 @@ const otherSlot = (split: NonNullable<Split>, id: string): string =>
 
 const isVisibleSlot = (split: Split, id: string): boolean =>
   !!split && (split.first === id || split.second === id);
+
+const nextTabIdAfter = (list: Tab[], id: string): string | null => {
+  if (list.length < 2) return null;
+  const idx = list.findIndex(t => t.id === id);
+  if (idx < 0) return null;
+  return list[(idx + 1) % list.length].id;
+};
 
 const clearUnreadFor = (tabList: Tab[], ids: string[]): Tab[] => {
   let changed = false;
@@ -87,12 +101,26 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
     }
 
     case 'addTab': {
-      const label = `Terminal ${state.tabCounter}`;
+      const label = action.label ?? `Terminal ${state.tabCounter}`;
+      // Counter is seeded past every host-supplied `tab-<n>` and only ever
+      // grows, so `tab-<keyCounter>` never collides with a live or closed key.
+      const key = `tab-${state.keyCounter}`;
+      // When a split is open, a plain focus change would leave the new tab
+      // hidden. Replace the slot that currently holds activeId so the new tab
+      // actually renders, the same rule `activate` uses for hidden targets.
+      const nextSplit = state.split && !state.narrow
+        ? replaceSlot(state.split, state.activeId, action.id)
+        : state.split;
       return {
         ...state,
-        tabList: [...state.tabList, { id: action.id, label }],
+        tabList: [
+          ...state.tabList,
+          { id: action.id, key, label, program: action.program },
+        ],
         activeId: action.id,
+        split: nextSplit,
         tabCounter: state.tabCounter + 1,
+        keyCounter: state.keyCounter + 1,
       };
     }
 
@@ -172,9 +200,52 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
       return { ...state, narrow: action.narrow };
     }
 
+    case 'split': {
+      const activeId = state.activeId;
+      const explicit = action.with;
+      const otherId = explicit !== undefined
+        ? (explicit !== activeId && state.tabList.some(t => t.id === explicit) ? explicit : null)
+        : nextTabIdAfter(state.tabList, activeId);
+      if (!otherId) return state;
+      const direction = action.direction;
+      const ratio = state.split && state.split.direction === direction ? state.split.ratio : 0.5;
+      const newSplit: NonNullable<Split> = { first: activeId, second: otherId, direction, ratio };
+      if (
+        state.split &&
+        state.split.first === newSplit.first &&
+        state.split.second === newSplit.second &&
+        state.split.direction === newSplit.direction &&
+        state.split.ratio === newSplit.ratio
+      ) {
+        return state;
+      }
+      const nextVisible = visibleIdsOf({ activeId, split: newSplit, narrow: state.narrow });
+      return { ...state, split: newSplit, tabList: clearUnreadFor(state.tabList, nextVisible) };
+    }
+
+    case 'swap': {
+      if (!state.split) return state;
+      return {
+        ...state,
+        split: { ...state.split, first: state.split.second, second: state.split.first },
+      };
+    }
+
+    case 'unsplit': {
+      if (!state.split) return state;
+      return { ...state, split: null };
+    }
+
     case 'applyDropAction': {
       const a = action.action;
       if (a.kind === 'noop') return state;
+      // Reject drops that carry ids outside this terminal's tabList: a tab
+      // dragged from another terminal on the same page, or a tab closed
+      // mid-drag, would otherwise end up in `split` and crash the next
+      // snapshot when byId lookups return undefined.
+      const known = new Set(state.tabList.map(t => t.id));
+      if (!known.has(a.activeId)) return state;
+      if (a.split && (!known.has(a.split.first) || !known.has(a.split.second))) return state;
       const nextVisible = visibleIdsOf({
         activeId: a.activeId,
         split: a.split,

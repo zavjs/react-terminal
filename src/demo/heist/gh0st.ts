@@ -2,7 +2,7 @@ import { nanoid } from 'nanoid';
 import type { Bus, Program } from '../../terminal';
 import { createBusTransport } from '../irc/transport';
 import { formatLine, parseLine } from '../irc/protocol';
-import { renderChecklist, type MissionGoal } from './mission';
+import { renderChecklist, progressOf, type MissionGoal } from './mission';
 import type { HeistEvents } from './events';
 import type { Ircd } from '../irc/ircd';
 import { RESUME_MD, renderResumeLines, resumeLinks } from './resume';
@@ -56,8 +56,10 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
       transport.send(formatLine({ command: 'NOTICE', params: [channel, text] }));
     const srvNotice = (text: string) => ircd.serverNotice(channel, text);
 
-    const emitChecklist = (goals: readonly MissionGoal[]) =>
+    const emitChecklist = (goals: readonly MissionGoal[]) => {
       renderChecklist(goals).forEach(line => srvNotice(line));
+      bus.send('mission:progress', progressOf(goals));
+    };
 
     // --- Mission state -----------------------------------------------------
     const goals: MissionGoal[] = [
@@ -236,6 +238,7 @@ export const createGh0st = ({ ircd, channel = '#ops' }: Gh0stOptions): Program =
           visible: true,
           done: i === 2 ? true : g.done,
         }));
+        bus.send('mission:progress', progressOf(finalGoals));
         bus.send('heist:mission-complete', { links, goals: finalGoals });
 
         transport.send(formatLine({ command: 'QUIT', params: ['clean exit'] }));

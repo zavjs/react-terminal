@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Terminal, { createBus } from '../terminal';
-import type { TerminalProfile } from '../terminal';
+import type { TerminalProfile, TerminalHandle, TerminalLayout } from '../terminal';
 import { profiles, defaultProfileKey } from './profiles';
 import { storage } from './storage';
 import { heistTree } from './heist/tree';
@@ -11,6 +11,8 @@ import { createChanServ } from './heist/chanserv';
 import { createIrcd } from './irc/ircd';
 import { ircClient } from './irc/client';
 import type { HeistEvents } from './heist/events';
+import { Desktop } from './desktop/Desktop/Desktop';
+import { buildWindowMenu } from './desktop/data/windowMenu';
 
 const COMMS_TITLE = 'irc #ops';
 const SHELL_TITLE = 'operative@mainframe';
@@ -45,6 +47,15 @@ const App = () => {
   // `terminalKey` is bumped on `heist:restart` to force a fresh Terminal
   // instance — cheaper and safer than window.location.reload().
   const [terminalKey, setTerminalKey] = useState(0);
+
+  const terminalRef = useRef<TerminalHandle>(null);
+  const [layout, setLayout] = useState<TerminalLayout | null>(null);
+  // Getter is read at onSelect time, not at render, so the ref is always current.
+  const getHandle = useCallback(() => terminalRef.current, []);
+  const windowMenu = useMemo(
+    () => buildWindowMenu(layout, getHandle),
+    [layout, getHandle],
+  );
 
   // Fire-and-forget: a failing or slow fetch can't block the demo render.
   // `~/blog/`'s contents object is shared by reference with the heist tree,
@@ -108,9 +119,11 @@ const App = () => {
   };
 
   return (
-    <div className="app">
+    <Desktop bus={bus} windowMenu={windowMenu}>
       <Terminal
         key={terminalKey}
+        ref={terminalRef}
+        onLayoutChange={setLayout}
         username="operative"
         machineName="mainframe"
         profiles={allProfiles}
@@ -127,10 +140,7 @@ const App = () => {
         ]}
         initialLayout={{ direction: 'row', panes: ['comms', 'shell'], ratio: 0.5 }}
       />
-      <footer className="credits">
-        <a href="https://github.com/zavjs/react-terminal" target="_blank" rel="noopener noreferrer">GitHub</a>
-      </footer>
-    </div>
+    </Desktop>
   );
 };
 

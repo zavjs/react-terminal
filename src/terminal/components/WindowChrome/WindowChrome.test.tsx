@@ -7,8 +7,8 @@ import type { Tab } from '../../split/types';
 const dndNoop = () => ({ draggable: false as const, onDragStart: () => {}, onDragEnd: () => {} });
 
 const twoTabs: Tab[] = [
-  { id: 'a', label: 'A' },
-  { id: 'b', label: 'B', unread: true },
+  { id: 'a', key: 'a', label: 'A' },
+  { id: 'b', key: 'b', label: 'B', unread: true },
 ];
 
 const emptyTabs = {
@@ -206,7 +206,7 @@ describe('WindowChrome tabs', () => {
     const { container } = render(
       <WindowChrome
         {...defaultProps}
-        tabs={enabledTabs([{ id: 'a', label: 'A' }])}
+        tabs={enabledTabs([{ id: 'a', key: 'a', label: 'A' }])}
       />
     );
     const closeBtns = Array.from(container.querySelectorAll('button')).filter(b => b.textContent === '×');
@@ -227,9 +227,9 @@ describe('WindowChrome tabs', () => {
 
 describe('WindowChrome keyboard navigation', () => {
   const threeTabs: Tab[] = [
-    { id: 'a', label: 'A' },
-    { id: 'b', label: 'B' },
-    { id: 'c', label: 'C' },
+    { id: 'a', key: 'a', label: 'A' },
+    { id: 'b', key: 'b', label: 'B' },
+    { id: 'c', key: 'c', label: 'C' },
   ];
 
   it('ArrowRight moves focus to the next tab', () => {
@@ -294,7 +294,7 @@ describe('WindowChrome keyboard navigation', () => {
     const { container } = render(
       <WindowChrome
         {...defaultProps}
-        tabs={{ ...enabledTabs([{ id: 'a', label: 'A' }]), close }}
+        tabs={{ ...enabledTabs([{ id: 'a', key: 'a', label: 'A' }]), close }}
       />
     );
     const list = container.querySelector('[data-part="tabList"]')!;
@@ -309,7 +309,7 @@ describe('WindowChrome none preset', () => {
       <WindowChrome
         {...defaultProps}
         preset="none"
-        tabs={enabledTabs([{ id: 'a', label: 'A' }])}
+        tabs={enabledTabs([{ id: 'a', key: 'a', label: 'A' }])}
       />
     );
     expect(container.querySelector('[data-part="tabList"]')).not.toBeNull();
