@@ -1,6 +1,6 @@
-import { useReducer, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useReducer, useEffect, useMemo, useRef, useCallback, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
-import { menuReducer, initialMenuState, type MenuAction } from './menuState';
+import { menuReducer, initialMenuState, type MenuAction, type ConfirmPhase } from './menuState';
 import type { Menu, MenuItem } from './menus';
 import { Identicon } from './Identicon';
 import { Clock } from './Clock';
@@ -11,6 +11,11 @@ import type { MissionProgress } from '../heist/mission';
 import s from './MenuBar.module.css';
 
 type Props = { menus: Menu[]; mission: MissionProgress | null };
+
+/** Blink cadence (ms per phase). Four 70ms phases, then the write runs. */
+const BLINK_STEP_MS = 70;
+/** How long the "done" confirmation stays visible before reverting. */
+const CONFIRM_HOLD_MS = 2000;
 
 const isFocusable = (item: MenuItem): boolean =>
   item.kind !== 'separator' && item.kind !== 'disabled';
@@ -38,7 +43,12 @@ type ItemRowProps = {
   subFocusables: number[];
   subFocus: number;
   subItemRef: (realIndex: number, el: HTMLElement | null) => void;
+  /** Current confirm phase for this row (set on the one confirming item). */
+  confirmPhase: ConfirmPhase | null;
   onDispatch: (action: MenuAction) => void;
+  /** Called when an action or check row is activated. Decides whether to run
+   *  the confirm sequence or close immediately. */
+  onInvokeAction: (item: MenuItem) => void;
   /** Schedule a submenu close after a grace period. Sibling rows call this
    *  on mouseenter so a diagonal pointer path to the submenu doesn't trip
    *  an immediate close. The submenu's container cancels the timer when the
@@ -58,7 +68,9 @@ const ItemRow = ({
   subFocusables,
   subFocus,
   subItemRef,
+  confirmPhase,
   onDispatch,
+  onInvokeAction,
   onScheduleCloseSub,
   onCancelCloseSub,
   onClose,
@@ -68,11 +80,18 @@ const ItemRow = ({
     return <hr role="separator" className={s.separator} />;
   }
 
+  // In the `done` phase the row behaves disabled: gray, no hover highlight,
+  // ✓ in the shortcut column, confirm label as the row label.
+  const isConfirmDone = confirmPhase === 'done';
+  const confirmLabel = item.kind === 'action' && item.confirm ? item.confirm.label : undefined;
+  const showConfirmLabel = isConfirmDone && confirmLabel;
+
   const common = {
     role: item.kind === 'check' ? 'menuitemcheckbox' as const : 'menuitem' as const,
     className: s.item,
     'data-focused': focused ? 'true' : undefined,
-    'aria-disabled': item.kind === 'disabled' ? true : undefined,
+    'data-confirm': confirmPhase ?? undefined,
+    'aria-disabled': (item.kind === 'disabled' || isConfirmDone) ? true : undefined,
     'aria-checked': item.kind === 'check' ? item.checked : undefined,
   };
 
@@ -154,7 +173,9 @@ const ItemRow = ({
                 subFocusables={[]}
                 subFocus={-1}
                 subItemRef={() => {}}
+                confirmPhase={null}
                 onDispatch={onDispatch}
+                onInvokeAction={onInvokeAction}
                 onScheduleCloseSub={onCancelCloseSub}
                 onCancelCloseSub={onCancelCloseSub}
                 onClose={onClose}
@@ -168,24 +189,20 @@ const ItemRow = ({
   }
 
   // action | check
-  const onSelect = () => {
-    if (item.kind === 'action') item.onSelect();
-    else if (item.kind === 'check' && item.onSelect) item.onSelect();
-    onClose();
-  };
-
+  const label = showConfirmLabel ? confirmLabel : item.label;
+  const shortcut = showConfirmLabel ? '✓' : ('shortcut' in item && item.shortcut) || null;
   return (
     <button
       type="button"
       {...common}
-      onClick={onSelect}
+      onClick={() => onInvokeAction(item)}
       onMouseEnter={onMouseEnterCloseSub}
       ref={itemRef as (el: HTMLButtonElement | null) => void}
       tabIndex={focused ? 0 : -1}
     >
       {mark}
-      <span className={s.label}>{item.label}</span>
-      {'shortcut' in item && item.shortcut ? <span className={s.shortcut}>{item.shortcut}</span> : null}
+      <span className={s.label}>{label}</span>
+      {shortcut ? <span className={s.shortcut}>{shortcut}</span> : null}
     </button>
   );
 };
@@ -202,6 +219,8 @@ const DesktopMenu = ({ menus, mission }: Props) => {
   const subItemRefs = useRef<Map<number, HTMLElement>>(new Map());
   const titleRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
 
+  const [statusText, setStatusText] = useState('');
+
   const currentMenu = state.openMenu ? menus.find(m => m.id === state.openMenu) ?? null : null;
   const focusables = useMemo(
     () => (currentMenu ? focusableIndices(currentMenu.items) : []),
@@ -217,7 +236,19 @@ const DesktopMenu = ({ menus, mission }: Props) => {
     [subItems],
   );
 
-  const close = useCallback(() => dispatch({ type: 'close' }), []);
+  // Confirm animation timers: every pending tick is kept here so close /
+  // unmount can cancel the whole chain atomically.
+  const confirmTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const clearConfirmTimers = useCallback(() => {
+    confirmTimers.current.forEach(clearTimeout);
+    confirmTimers.current = [];
+  }, []);
+
+  const close = useCallback(() => {
+    clearConfirmTimers();
+    setStatusText('');
+    dispatch({ type: 'close' });
+  }, [clearConfirmTimers]);
 
   // Grace period for submenu close: a sibling-row mouseenter arms a timer the
   // submenu panel cancels when the pointer arrives. Without this the pointer's
@@ -237,7 +268,7 @@ const DesktopMenu = ({ menus, mission }: Props) => {
       dispatch({ type: 'closeSub' });
     }, 180);
   }, [cancelCloseSub]);
-  useEffect(() => () => cancelCloseSub(), [cancelCloseSub]);
+  useEffect(() => () => { cancelCloseSub(); clearConfirmTimers(); }, [cancelCloseSub, clearConfirmTimers]);
 
   // Move DOM focus to track reducer state: submenu takes priority when open.
   useEffect(() => {
@@ -252,6 +283,45 @@ const DesktopMenu = ({ menus, mission }: Props) => {
       itemRefs.current.get(realIndex)?.focus();
     }
   }, [state.focus, state.subFocus, state.openSub, currentMenu, focusables, subFocusables]);
+
+  const onInvokeAction = useCallback((item: MenuItem) => {
+    if (item.kind !== 'action' && item.kind !== 'check') return;
+
+    // Re-clicks during blink / done are ignored so the row only runs once.
+    if (state.confirm !== null) return;
+
+    if (item.kind === 'action' && item.confirm) {
+      const { confirm } = item;
+      clearConfirmTimers();
+      // off, on, off, on, then invoke. Four 70ms phases.
+      const phases: ConfirmPhase[] = ['blinkOff', 'blinkOn', 'blinkOff', 'blinkOn'];
+      phases.forEach((phase, i) => {
+        confirmTimers.current.push(setTimeout(() => {
+          dispatch({ type: 'confirmPhase', itemId: item.id, phase });
+        }, i * BLINK_STEP_MS));
+      });
+      confirmTimers.current.push(setTimeout(async () => {
+        try {
+          await Promise.resolve(item.onSelect());
+          dispatch({ type: 'confirmPhase', itemId: item.id, phase: 'done' });
+          setStatusText(confirm.successStatus);
+          confirmTimers.current.push(setTimeout(() => {
+            dispatch({ type: 'confirmClear' });
+            setStatusText('');
+          }, CONFIRM_HOLD_MS));
+        } catch {
+          dispatch({ type: 'confirmClear' });
+          setStatusText(confirm.failureStatus);
+        }
+      }, phases.length * BLINK_STEP_MS));
+      return;
+    }
+
+    // Plain action / check: run and close.
+    if (item.kind === 'action') item.onSelect();
+    else if (item.kind === 'check' && item.onSelect) item.onSelect();
+    close();
+  }, [state.confirm, clearConfirmTimers, close]);
 
   const onBarKeyDown = (e: ReactKeyboardEvent) => {
     const open = state.openMenu;
@@ -318,10 +388,16 @@ const DesktopMenu = ({ menus, mission }: Props) => {
 
   const onTitleClick = (menuId: string) => (e: ReactMouseEvent) => {
     e.stopPropagation();
+    clearConfirmTimers();
+    setStatusText('');
     dispatch({ type: 'toggle', menuId });
   };
 
   const onTitleHover = (menuId: string) => () => {
+    if (state.openMenu !== null && state.openMenu !== menuId) {
+      clearConfirmTimers();
+      setStatusText('');
+    }
     dispatch({ type: 'hoverTitle', menuId });
   };
 
@@ -331,6 +407,8 @@ const DesktopMenu = ({ menus, mission }: Props) => {
       // Stop bubble to onBarKeyDown: openFromBar already lands on focus 0,
       // a parallel focusMove would push it past the first item.
       e.stopPropagation();
+      clearConfirmTimers();
+      setStatusText('');
       dispatch({ type: 'openFromBar', menuId });
     }
   };
@@ -364,6 +442,7 @@ const DesktopMenu = ({ menus, mission }: Props) => {
           </span>
         </div>
       </div>
+      <span role="status" aria-live="polite" className={s.srOnly}>{statusText}</span>
       {currentMenu && (
         <>
           <button
@@ -379,6 +458,9 @@ const DesktopMenu = ({ menus, mission }: Props) => {
           >
             {currentMenu.items.map((item, i) => {
               const triggerFocus = focusables.indexOf(i);
+              const confirmPhase = state.confirm && state.confirm.itemId === item.id
+                ? state.confirm.phase
+                : null;
               return (
                 <ItemRow
                   key={item.id}
@@ -393,7 +475,9 @@ const DesktopMenu = ({ menus, mission }: Props) => {
                     if (el) subItemRefs.current.set(ri, el);
                     else subItemRefs.current.delete(ri);
                   }}
+                  confirmPhase={confirmPhase}
                   onDispatch={dispatch}
+                  onInvokeAction={onInvokeAction}
                   onScheduleCloseSub={scheduleCloseSub}
                   onCancelCloseSub={cancelCloseSub}
                   onClose={close}

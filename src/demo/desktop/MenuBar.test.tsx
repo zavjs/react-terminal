@@ -122,3 +122,154 @@ describe('MenuBar: submenu close-on-sibling-hover with grace period', () => {
     vi.useRealTimers();
   });
 });
+
+describe('MenuBar: confirm animation on action rows', () => {
+  const makeConfirmMenus = (onSelect: () => void | Promise<void>): Menu[] => [
+    {
+      id: 'henri',
+      title: 'Henri',
+      items: [
+        {
+          kind: 'action',
+          id: 'copy-email',
+          label: 'Copy Email Address',
+          shortcut: '⌘E',
+          onSelect,
+          confirm: {
+            label: 'Email Address Copied',
+            successStatus: 'Email address copied',
+            failureStatus: 'Could not copy. The address is shown below.',
+          },
+        },
+      ],
+    },
+    {
+      id: 'other',
+      title: 'Other',
+      items: [
+        { kind: 'action', id: 'plain', label: 'Plain Action', onSelect: () => {} },
+      ],
+    },
+  ];
+
+  const openHenri = (container: HTMLElement) => {
+    const titles = container.querySelectorAll('button[aria-haspopup="menu"]');
+    act(() => { fireEvent.click(titles[0]); });
+  };
+
+  const rowByLabel = (container: HTMLElement, label: string) =>
+    Array.from(container.querySelectorAll('button[role="menuitem"]'))
+      .find(b => b.textContent?.includes(label))!;
+
+  // Drain microtasks so awaited promise-chains in the click handler resolve.
+  const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+  it('success: menu stays open, row blinks, then shows confirm label + ✓ + aria-disabled; reverts after 2s; status set', async () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn(() => Promise.resolve());
+    const { container } = render(<MenuBar menus={makeConfirmMenus(onSelect)} mission={null} />);
+    openHenri(container);
+    const row = rowByLabel(container, 'Copy Email Address') as HTMLButtonElement;
+    act(() => { fireEvent.click(row); });
+
+    // Blink runs over 4 × 70ms = 280ms. Menu stays open throughout.
+    act(() => { vi.advanceTimersByTime(70); });
+    expect(rowByLabel(container, 'Copy Email Address').getAttribute('data-confirm')).toBe('blinkOn');
+    act(() => { vi.advanceTimersByTime(140); });
+    expect(rowByLabel(container, 'Copy Email Address').getAttribute('data-confirm')).toBe('blinkOn');
+    // At 280ms the write runs; let the microtasks resolve, then flush state.
+    act(() => { vi.advanceTimersByTime(70); });
+    await flush();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+
+    const done = rowByLabel(container, 'Email Address Copied');
+    expect(done).toBeDefined();
+    expect(done.getAttribute('data-confirm')).toBe('done');
+    expect(done.getAttribute('aria-disabled')).toBe('true');
+    expect(done.textContent).toContain('✓');
+
+    const status = container.querySelector('[role="status"]')!;
+    expect(status.textContent).toBe('Email address copied');
+
+    // Menu still open throughout: Henri title still aria-expanded.
+    const henriTitle = container.querySelectorAll('button[aria-haspopup="menu"]')[0];
+    expect(henriTitle.getAttribute('aria-expanded')).toBe('true');
+
+    // After 2s the row reverts to original label and shortcut; status clears.
+    act(() => { vi.advanceTimersByTime(2000); });
+    const reverted = rowByLabel(container, 'Copy Email Address');
+    expect(reverted.getAttribute('data-confirm')).toBeNull();
+    expect(reverted.getAttribute('aria-disabled')).toBeNull();
+    expect(reverted.textContent).toContain('⌘E');
+    expect(status.textContent).toBe('');
+    vi.useRealTimers();
+  });
+
+  it('failure: menu stays open, label unchanged, failure status set', async () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn(() => Promise.reject(new Error('nope')));
+    const { container } = render(<MenuBar menus={makeConfirmMenus(onSelect)} mission={null} />);
+    openHenri(container);
+    const row = rowByLabel(container, 'Copy Email Address') as HTMLButtonElement;
+    act(() => { fireEvent.click(row); });
+
+    act(() => { vi.advanceTimersByTime(280); });
+    await flush();
+
+    const current = rowByLabel(container, 'Copy Email Address');
+    expect(current.getAttribute('data-confirm')).toBeNull();
+    expect(current.textContent).toContain('Copy Email Address');
+    expect(current.textContent).toContain('⌘E');
+
+    const status = container.querySelector('[role="status"]')!;
+    expect(status.textContent).toBe('Could not copy. The address is shown below.');
+
+    const henriTitle = container.querySelectorAll('button[aria-haspopup="menu"]')[0];
+    expect(henriTitle.getAttribute('aria-expanded')).toBe('true');
+    vi.useRealTimers();
+  });
+
+  it('a second click during blink or done does not call onSelect again', async () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn(() => Promise.resolve());
+    const { container } = render(<MenuBar menus={makeConfirmMenus(onSelect)} mission={null} />);
+    openHenri(container);
+    const row = rowByLabel(container, 'Copy Email Address') as HTMLButtonElement;
+    act(() => { fireEvent.click(row); });
+    // During blink.
+    act(() => { vi.advanceTimersByTime(100); });
+    act(() => { fireEvent.click(row); });
+    // After done.
+    act(() => { vi.advanceTimersByTime(300); });
+    await flush();
+    const doneRow = rowByLabel(container, 'Email Address Copied');
+    act(() => { fireEvent.click(doneRow); });
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it('Escape during done closes the menu; reopening shows the original label', async () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn(() => Promise.resolve());
+    const { container } = render(<MenuBar menus={makeConfirmMenus(onSelect)} mission={null} />);
+    openHenri(container);
+    const row = rowByLabel(container, 'Copy Email Address') as HTMLButtonElement;
+    act(() => { fireEvent.click(row); });
+    act(() => { vi.advanceTimersByTime(280); });
+    await flush();
+    // Done confirmed.
+    expect(rowByLabel(container, 'Email Address Copied').getAttribute('data-confirm')).toBe('done');
+
+    const nav = container.querySelector('nav')!;
+    key(nav, 'Escape');
+
+    // Menu closed; reopening shows original label.
+    const henriTitle = container.querySelectorAll('button[aria-haspopup="menu"]')[0];
+    expect(henriTitle.getAttribute('aria-expanded')).toBe('false');
+    openHenri(container);
+    const reopened = rowByLabel(container, 'Copy Email Address');
+    expect(reopened.getAttribute('data-confirm')).toBeNull();
+    expect(reopened.textContent).toContain('⌘E');
+    vi.useRealTimers();
+  });
+});

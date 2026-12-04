@@ -26,8 +26,10 @@ export type MenuItem =
       onSelect: () => void | Promise<void>;
       /** Keep the menu open, blink the row, and show this confirmation when
        *  onSelect resolves. A rejected promise clears the blink without
-       *  showing the confirm label. */
-      confirm?: { label: string };
+       *  showing the confirm label. `successStatus` and `failureStatus` feed
+       *  the live-region announcement so the message isn't hard-coded in
+       *  the menu components. */
+      confirm?: { label: string; successStatus: string; failureStatus: string };
     }
   | { kind: 'check'; id: string; label: string; shortcut?: string; checked: boolean; onSelect?: () => void }
   | { kind: 'disabled'; id: string; label: string; shortcut?: string }
@@ -68,7 +70,11 @@ const buildHenri = ({ copyEmail }: BuildArgs): Menu => ({
       label: 'Copy Email Address',
       shortcut: '⌘E',
       onSelect: copyEmail,
-      confirm: { label: 'Email Address Copied' },
+      confirm: {
+        label: 'Email Address Copied',
+        successStatus: 'Email address copied',
+        failureStatus: 'Could not copy. The address is shown below.',
+      },
     },
     { kind: 'disabled', id: 'email-readonly', label: AUTHOR_EMAIL },
   ],

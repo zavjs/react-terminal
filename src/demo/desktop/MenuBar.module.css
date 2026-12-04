@@ -133,6 +133,35 @@
   color: #8A8A8A;
 }
 
+/* Confirm animation: "off" wins over :hover and :focused so the blink is
+   visible even when the pointer stays on the row. "on" forces the highlight.
+   "done" relies on aria-disabled styling above for the gray + no hover. */
+.item[data-confirm='blinkOff'],
+.item[data-confirm='blinkOff']:hover,
+.item[data-confirm='blinkOff'][data-focused='true'] {
+  background: transparent;
+  color: #000;
+}
+.item[data-confirm='blinkOn'],
+.item[data-confirm='blinkOn']:hover,
+.item[data-confirm='blinkOn'][data-focused='true'] {
+  background: #3350BB;
+  color: #fff;
+}
+
+/* Visually hidden live region. Not display:none so it still speaks. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .mark {
   width: 16px;
   display: inline-flex;

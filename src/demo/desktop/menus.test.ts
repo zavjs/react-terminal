@@ -33,14 +33,18 @@ describe('buildMenus: Henri', () => {
     expect(ids).toEqual(['about', 'sep-1', 'resume', 'copy-email', 'email-readonly']);
   });
 
-  it('Copy Email carries ⌘E and a confirm label; the row label itself does not flip', () => {
+  it('Copy Email carries ⌘E and a confirm with label + status strings; the row label itself does not flip', () => {
     const henri = findMenu(buildMenus(defaultArgs()), 'henri');
     const item = henri.items.find(i => i.id === 'copy-email')!;
     expect(item.kind).toBe('action');
     if (item.kind !== 'action') return;
     expect(item.label).toBe('Copy Email Address');
     expect(item.shortcut).toBe('⌘E');
-    expect(item.confirm).toEqual({ label: 'Email Address Copied' });
+    expect(item.confirm).toEqual({
+      label: 'Email Address Copied',
+      successStatus: 'Email address copied',
+      failureStatus: 'Could not copy. The address is shown below.',
+    });
   });
 
   it('no other action item declares a confirm', () => {

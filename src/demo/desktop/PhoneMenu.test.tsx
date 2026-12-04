@@ -5,6 +5,23 @@ import { PhoneMenu } from './PhoneMenu';
 import { MenuBar } from './MenuBar';
 import type { Menu } from './menus';
 
+const makeConfirmMenus = (onSelect: () => void | Promise<void>): Menu[] => [
+  { id: 'henri', title: 'Henri', items: [
+    {
+      kind: 'action',
+      id: 'copy-email',
+      label: 'Copy Email Address',
+      shortcut: '⌘E',
+      onSelect,
+      confirm: {
+        label: 'Email Address Copied',
+        successStatus: 'Email address copied',
+        failureStatus: 'Could not copy. The address is shown below.',
+      },
+    },
+  ]},
+];
+
 const sampleMenus = (restart = () => {}, copyEmail = () => {}): Menu[] => [
   { id: 'henri', title: 'Henri Zavareze', items: [
     { kind: 'action', id: 'copy-email', label: 'Copy Email Address', shortcut: '⌘E', onSelect: copyEmail },
@@ -192,6 +209,89 @@ describe('PhoneMenu Escape closes submenus inside-out', () => {
     // Still open at top level (empty path), next Escape closes.
     act(() => { fireEvent.keyDown(window, { key: 'Escape' }); });
     expect(panelOf(container)).toBeNull();
+  });
+});
+
+describe('PhoneMenu: confirm animation on action rows', () => {
+  const panelButtons = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll<HTMLButtonElement>('#phone-menu-panel button'));
+
+  const openCopyRow = (container: HTMLElement) => {
+    const brand = container.querySelector<HTMLButtonElement>('button[aria-controls="phone-menu-panel"]')!;
+    act(() => { fireEvent.click(brand); });
+    // Top-level menus render as submenu rows. Expand Henri (scoped to the
+    // panel so it isn't confused with the brand "Henri Zavareze" button).
+    const henri = panelButtons(container).find(b => b.textContent?.startsWith('Henri'))!;
+    act(() => { fireEvent.click(henri); });
+  };
+
+  const rowByLabel = (container: HTMLElement, label: string) =>
+    panelButtons(container).find(b => b.textContent?.includes(label))!;
+
+  const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+  it('success: row ends in done phase with confirm label + ✓ + aria-disabled; status announced; reverts after 2s', async () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn(() => Promise.resolve());
+    const { container } = render(<PhoneMenu menus={makeConfirmMenus(onSelect)} mission={null} />);
+    openCopyRow(container);
+    const row = rowByLabel(container, 'Copy Email Address');
+    act(() => { fireEvent.click(row); });
+    act(() => { vi.advanceTimersByTime(280); });
+    await flush();
+
+    const done = rowByLabel(container, 'Email Address Copied');
+    expect(done.getAttribute('data-confirm')).toBe('done');
+    expect(done.getAttribute('aria-disabled')).toBe('true');
+    expect(done.textContent).toContain('✓');
+
+    const status = container.querySelector('[role="status"]')!;
+    expect(status.textContent).toBe('Email address copied');
+
+    // Panel still open.
+    expect(container.querySelector('#phone-menu-panel')).not.toBeNull();
+
+    act(() => { vi.advanceTimersByTime(2000); });
+    const reverted = rowByLabel(container, 'Copy Email Address');
+    expect(reverted.getAttribute('data-confirm')).toBeNull();
+    expect(reverted.getAttribute('aria-disabled')).toBeNull();
+    expect(status.textContent).toBe('');
+    vi.useRealTimers();
+  });
+
+  it('failure: panel stays open, label unchanged, failure status set', async () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn(() => Promise.reject(new Error('nope')));
+    const { container } = render(<PhoneMenu menus={makeConfirmMenus(onSelect)} mission={null} />);
+    openCopyRow(container);
+    act(() => { fireEvent.click(rowByLabel(container, 'Copy Email Address')); });
+    act(() => { vi.advanceTimersByTime(280); });
+    await flush();
+
+    const current = rowByLabel(container, 'Copy Email Address');
+    expect(current.getAttribute('data-confirm')).toBeNull();
+
+    const status = container.querySelector('[role="status"]')!;
+    expect(status.textContent).toBe('Could not copy. The address is shown below.');
+
+    expect(container.querySelector('#phone-menu-panel')).not.toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('a second tap during blink or done does not re-run onSelect', async () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn(() => Promise.resolve());
+    const { container } = render(<PhoneMenu menus={makeConfirmMenus(onSelect)} mission={null} />);
+    openCopyRow(container);
+    const row = rowByLabel(container, 'Copy Email Address');
+    act(() => { fireEvent.click(row); });
+    act(() => { vi.advanceTimersByTime(100); });
+    act(() => { fireEvent.click(rowByLabel(container, 'Copy Email Address')); });
+    act(() => { vi.advanceTimersByTime(300); });
+    await flush();
+    act(() => { fireEvent.click(rowByLabel(container, 'Email Address Copied')); });
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });
 

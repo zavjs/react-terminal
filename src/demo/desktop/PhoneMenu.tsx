@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Menu, MenuItem } from './menus';
 import { Identicon } from './Identicon';
@@ -7,11 +7,15 @@ import {
   phoneMenuReducer,
   initialPhoneMenuState,
   type PhoneMenuAction,
+  type ConfirmPhase,
 } from './phoneMenuState';
 import type { MissionProgress } from '../heist/mission';
 import s from './PhoneMenu.module.css';
 
 type Props = { menus: Menu[]; mission: MissionProgress | null };
+
+const BLINK_STEP_MS = 70;
+const CONFIRM_HOLD_MS = 2000;
 
 const renderMark = (item: MenuItem) => {
   if (item.kind === 'check' && item.checked) return '✓';
@@ -31,25 +35,33 @@ type RowProps = {
   item: MenuItem;
   level: number;
   expanded: boolean;
+  confirmPhase: ConfirmPhase | null;
   onActivate: () => void;
+  onInvokeAction: (item: MenuItem) => void;
   onClose: () => void;
 };
 
 // Native disclosure rows: a plain button/link/span per item kind, no menu
 // roles. Screen readers announce the accordion the way it actually behaves:
 // Tab moves between rows, Enter toggles a group, links follow their href.
-const Row = ({ item, level, expanded, onActivate, onClose }: RowProps) => {
+const Row = ({ item, level, expanded, confirmPhase, onActivate, onInvokeAction, onClose }: RowProps) => {
   if (item.kind === 'separator') {
     return <hr className={s.separator} />;
   }
+
+  const isConfirmDone = confirmPhase === 'done';
+  const confirmLabel = item.kind === 'action' && item.confirm ? item.confirm.label : undefined;
+  const showConfirmLabel = isConfirmDone && confirmLabel;
 
   const levelClass = level === 1 ? s.lvl1 : level === 2 ? s.lvl2 : undefined;
   const className = [s.row, levelClass].filter(Boolean).join(' ');
   const mark = <span className={s.mark}>{renderMark(item)}</span>;
   const annotation = annotationOf(item);
-  const ann = item.kind === 'submenu'
+  const baseAnn = item.kind === 'submenu'
     ? <span className={s.annotation} aria-hidden>{expanded ? '▾' : '▸'}</span>
     : annotation ? <span className={s.annotation}>{annotation}</span> : null;
+  const ann = showConfirmLabel ? <span className={s.annotation}>✓</span> : baseAnn;
+  const label = showConfirmLabel ? confirmLabel : item.label;
 
   if (item.kind === 'disabled') {
     return (
@@ -58,7 +70,7 @@ const Row = ({ item, level, expanded, onActivate, onClose }: RowProps) => {
         aria-disabled
         data-item-id={item.id}
       >
-        {mark}<span className={s.label}>{item.label}</span>{ann}
+        {mark}<span className={s.label}>{label}</span>{ann}
       </span>
     );
   }
@@ -72,7 +84,7 @@ const Row = ({ item, level, expanded, onActivate, onClose }: RowProps) => {
         onClick={onClose}
         data-item-id={item.id}
       >
-        {mark}<span className={s.label}>{item.label}</span>{ann}
+        {mark}<span className={s.label}>{label}</span>{ann}
       </a>
     );
   }
@@ -85,7 +97,7 @@ const Row = ({ item, level, expanded, onActivate, onClose }: RowProps) => {
         onClick={onActivate}
         data-item-id={item.id}
       >
-        {mark}<span className={s.label}>{item.label}</span>{ann}
+        {mark}<span className={s.label}>{label}</span>{ann}
       </button>
     );
   }
@@ -95,14 +107,12 @@ const Row = ({ item, level, expanded, onActivate, onClose }: RowProps) => {
       type="button"
       className={className}
       aria-pressed={item.kind === 'check' ? item.checked : undefined}
-      onClick={() => {
-        if (item.kind === 'action') item.onSelect();
-        else if (item.kind === 'check' && item.onSelect) item.onSelect();
-        onClose();
-      }}
+      aria-disabled={isConfirmDone || undefined}
+      data-confirm={confirmPhase ?? undefined}
+      onClick={() => onInvokeAction(item)}
       data-item-id={item.id}
     >
-      {mark}<span className={s.label}>{item.label}</span>{ann}
+      {mark}<span className={s.label}>{label}</span>{ann}
     </button>
   );
 };
@@ -121,23 +131,28 @@ type RowListProps = {
   items: MenuItem[];
   level: number;
   path: string[];
+  confirm: { itemId: string; phase: ConfirmPhase } | null;
   dispatch: (a: PhoneMenuAction) => void;
+  onInvokeAction: (item: MenuItem) => void;
   onClose: () => void;
 };
 
-const RowList = ({ items, level, path, dispatch, onClose }: RowListProps) => {
+const RowList = ({ items, level, path, confirm, dispatch, onInvokeAction, onClose }: RowListProps) => {
   const openId = path[level] ?? null;
   return (
     <ul className={s.list}>
       {items.map(item => {
         const expanded = item.kind === 'submenu' && openId === item.id;
+        const confirmPhase = confirm && confirm.itemId === item.id ? confirm.phase : null;
         return (
           <li key={item.id}>
             <Row
               item={item}
               level={level}
               expanded={expanded}
+              confirmPhase={confirmPhase}
               onActivate={() => dispatch({ type: 'toggleAt', level, id: item.id })}
+              onInvokeAction={onInvokeAction}
               onClose={onClose}
             />
             {expanded && item.kind === 'submenu' && (
@@ -145,7 +160,9 @@ const RowList = ({ items, level, path, dispatch, onClose }: RowListProps) => {
                 items={item.items}
                 level={level + 1}
                 path={path}
+                confirm={confirm}
                 dispatch={dispatch}
+                onInvokeAction={onInvokeAction}
                 onClose={onClose}
               />
             )}
@@ -160,6 +177,13 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
   const [state, dispatch] = useReducer(phoneMenuReducer, initialPhoneMenuState);
   const brandRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [statusText, setStatusText] = useState('');
+  // Confirm animation timers: cancel atomically on close / unmount.
+  const confirmTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const clearConfirmTimers = useCallback(() => {
+    confirmTimers.current.forEach(clearTimeout);
+    confirmTimers.current = [];
+  }, []);
   // Carries the id of the row that should take focus after a collapse so the
   // keyboard user doesn't lose their position when Escape removes the focused
   // link under an expanded submenu.
@@ -182,18 +206,18 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (state.path.length > 0) {
-        // Target id for the next render: the trigger whose panel is being
-        // collapsed. The post-render effect below focuses that row.
         focusAfterCollapseRef.current = state.path[state.path.length - 1];
         dispatch({ type: 'collapseFrom', level: state.path.length - 1 });
       } else {
+        clearConfirmTimers();
+        setStatusText('');
         dispatch({ type: 'close' });
         brandRef.current?.focus();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [state.open, state.path]);
+  }, [state.open, state.path, clearConfirmTimers]);
 
   // After a collapse, focus the surviving trigger so the keyboard position is
   // kept. Runs on every path change; a null target is a no-op.
@@ -207,7 +231,49 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
     el?.focus();
   }, [state.path, state.open]);
 
-  const close = () => dispatch({ type: 'close' });
+  useEffect(() => () => clearConfirmTimers(), [clearConfirmTimers]);
+
+  const close = useCallback(() => {
+    clearConfirmTimers();
+    setStatusText('');
+    dispatch({ type: 'close' });
+  }, [clearConfirmTimers]);
+
+  const onInvokeAction = useCallback((item: MenuItem) => {
+    if (item.kind !== 'action' && item.kind !== 'check') return;
+
+    if (state.confirm !== null) return;
+
+    if (item.kind === 'action' && item.confirm) {
+      const { confirm } = item;
+      clearConfirmTimers();
+      const phases: ConfirmPhase[] = ['blinkOff', 'blinkOn', 'blinkOff', 'blinkOn'];
+      phases.forEach((phase, i) => {
+        confirmTimers.current.push(setTimeout(() => {
+          dispatch({ type: 'confirmPhase', itemId: item.id, phase });
+        }, i * BLINK_STEP_MS));
+      });
+      confirmTimers.current.push(setTimeout(async () => {
+        try {
+          await Promise.resolve(item.onSelect());
+          dispatch({ type: 'confirmPhase', itemId: item.id, phase: 'done' });
+          setStatusText(confirm.successStatus);
+          confirmTimers.current.push(setTimeout(() => {
+            dispatch({ type: 'confirmClear' });
+            setStatusText('');
+          }, CONFIRM_HOLD_MS));
+        } catch {
+          dispatch({ type: 'confirmClear' });
+          setStatusText(confirm.failureStatus);
+        }
+      }, phases.length * BLINK_STEP_MS));
+      return;
+    }
+
+    if (item.kind === 'action') item.onSelect();
+    else if (item.kind === 'check' && item.onSelect) item.onSelect();
+    close();
+  }, [state.confirm, clearConfirmTimers, close]);
 
   const onBrandClick = () => dispatch(state.open ? { type: 'close' } : { type: 'open' });
 
@@ -240,6 +306,7 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
         </button>
         <MissionStatus progress={mission} className={s.mission} />
       </div>
+      <span role="status" aria-live="polite" className={s.srOnly}>{statusText}</span>
       {state.open && (
         <>
           <button
@@ -253,7 +320,9 @@ export const PhoneMenu = ({ menus, mission }: Props) => {
               items={topLevelItems}
               level={0}
               path={state.path}
+              confirm={state.confirm}
               dispatch={dispatch}
+              onInvokeAction={onInvokeAction}
               onClose={close}
             />
           </div>
