@@ -59,7 +59,16 @@ export const useTerminal = ({
 
   const tree = isControlled ? controlledTree! : internalTree;
 
+  // Synchronous refs for the shell's read-write state. `execute` reads
+  // through these so two `run()` calls in the same tick (`mkdir a` then
+  // `mkdir b`) see each other's effects instead of both racing on the
+  // pre-render tree. React setters fire alongside so paint catches up.
+  const treeRef = useRef(tree);
+  treeRef.current = tree;
+  const cwdRef = useRef<string[]>([]);
+
   const setTree = useCallback((newTree: Tree) => {
+    treeRef.current = newTree;
     if (isControlled) {
       onTreeChangeRef.current?.(newTree);
     } else {
@@ -68,6 +77,7 @@ export const useTerminal = ({
   }, [isControlled]);
 
   const [cwd, setCwd] = useState<string[]>([]);
+  cwdRef.current = cwd;
   const [lastLogin] = useState(() => new Date().toUTCString());
   const [log, setLog] = useState<LogEntry[]>(() => {
     if (!isShellSession) return [];
@@ -111,8 +121,6 @@ export const useTerminal = ({
   const programHistoryRef = useRef<string[]>([]);
   const programHistoryIndexRef = useRef(-1);
   const programCompleterRef = useRef<((input: string) => string[]) | null>(null);
-  const treeRef = useRef(tree);
-  treeRef.current = tree;
 
   const allCommands = useMemo(() => resolveCommands(extraCommands), [extraCommands]);
 
@@ -245,11 +253,20 @@ export const useTerminal = ({
   }, [appendLog, writeOutput, closeOpenLine, bus, resolveReady]);
 
   const execute = useCallback((raw: string) => {
+    // Read from the refs so successive synchronous `run()` calls (both in
+    // a React event handler, before a re-render has a chance to publish
+    // the new tree/cwd) see each other's effects — `mkdir a` then
+    // `mkdir b` both land, and `cd docs` then `pwd` prints the new path.
     const { command, result, newTree, outputRedirected, redirectError } =
-      runCommand(raw, tree, cwd, allCommands, history);
+      runCommand(raw, treeRef.current, cwdRef.current, allCommands, history);
 
     if (newTree) setTree(newTree);
-    if (result.cwd !== undefined) setCwd(result.cwd);
+    if (result.cwd !== undefined) {
+      // Advance the ref synchronously so a follow-up call in the same
+      // tick sees the new cwd before React re-renders.
+      cwdRef.current = result.cwd;
+      setCwd(result.cwd);
+    }
     if (result.clear) { setLog([]); openLineRef.current = null; setOpenLine(null); }
 
     if (redirectError) appendLog(redirectError, 'error');
@@ -261,7 +278,7 @@ export const useTerminal = ({
     onCommand?.(command, result);
 
     const argv = parse(raw).argv;
-    const cwdStr = '/' + cwd.join('/');
+    const cwdStr = '/' + cwdRef.current.join('/');
     const ok = !result.error && !redirectError;
     bus.send('shell:command', { raw, command, argv, cwd: cwdStr, ok });
 
@@ -274,7 +291,7 @@ export const useTerminal = ({
       // call that registered a ready waiter before submit resolves here.
       resolveReady();
     }
-  }, [tree, cwd, allCommands, appendLog, onCommand, setTree, launchProgram, bus, resolveReady]);
+  }, [allCommands, appendLog, onCommand, setTree, launchProgram, bus, resolveReady]);
 
   const submitInput = useCallback((value: string, currentPrompt: string) => {
     closeOpenLine();

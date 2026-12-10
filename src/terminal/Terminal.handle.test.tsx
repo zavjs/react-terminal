@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
-import { createRef } from 'react';
+import React, { createRef } from 'react';
 import { render, act, fireEvent } from '@testing-library/react';
 import Terminal, { createBus } from './index';
-import type { TerminalHandle } from './types';
+import type { TerminalHandle, Tree } from './types';
 import type { TerminalLayout } from './hooks/layoutSnapshot';
 import type { Command, Program, ShellCommandEvent } from './types';
 
@@ -458,6 +458,53 @@ describe('TerminalHandle: run', () => {
     await flush();
     await act(async () => { await ref.current!.run('prog', 'one two'); });
     expect(received).toEqual(['one two']);
+  });
+
+  it('two synchronous runs see each other state changes (mkdir a, mkdir b)', async () => {
+    const treesSeen: Array<string[]> = [];
+    const Harness = () => {
+      const r = createRef<TerminalHandle>();
+      const [tree, setTree] = React.useState<Tree>({});
+      React.useEffect(() => { treesSeen.push(Object.keys(tree).sort()); }, [tree]);
+      React.useEffect(() => {
+        (async () => {
+          if (!r.current) return;
+          await Promise.all([
+            r.current.run(DEFAULT_KEY, 'mkdir a'),
+            r.current.run(DEFAULT_KEY, 'mkdir b'),
+          ]);
+        })();
+      }, []);
+      return <Terminal ref={r} tree={tree} onTreeChange={setTree} />;
+    };
+    render(<Harness />);
+    await flush(40);
+    const final = treesSeen[treesSeen.length - 1];
+    expect(final).toEqual(['a', 'b']);
+  });
+
+  it('two synchronous runs: cd then pwd see the updated cwd', async () => {
+    const outputs: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        initialTree={{ docs: { type: 'dir', contents: {} } }}
+        onCommand={(cmd, result) => {
+          if (cmd === 'pwd' && typeof result.output === 'string') {
+            outputs.push(result.output);
+          }
+        }}
+      />
+    );
+    await flush();
+    await act(async () => {
+      await Promise.all([
+        ref.current!.run(DEFAULT_KEY, 'cd docs'),
+        ref.current!.run(DEFAULT_KEY, 'pwd'),
+      ]);
+    });
+    expect(outputs).toEqual(['/docs']);
   });
 
   it('two runs on the same tab execute in order', async () => {
