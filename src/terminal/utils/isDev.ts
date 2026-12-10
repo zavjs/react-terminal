@@ -1,16 +1,6 @@
-/** True in development builds. Uses `process.env.NODE_ENV` rather than
- *  `import.meta.env.DEV` because Vite's library-mode build (`npm run build`)
- *  replaces `import.meta.env.DEV` with `false` — so any dev-only warnings
- *  guarded that way never reach the published package. `process.env.NODE_ENV`
- *  is left untouched by the lib build and is replaced by each consuming
- *  app's own bundler (webpack, Vite, Next, …) at their build time.
- *
- *  The `typeof process` guard keeps the reference safe when the library
- *  runs in a pure-browser context where `process` isn't defined (via a
- *  CDN script tag, for example). */
-declare const process: { env?: { NODE_ENV?: string } } | undefined;
+declare const process: { env: { NODE_ENV?: string } };
 
-export const isDev: boolean = (
-  typeof process !== 'undefined' &&
-  process?.env?.NODE_ENV !== 'production'
-);
+/** True outside production. Written as the exact `process.env.NODE_ENV`
+ *  expression so each consuming app's bundler replaces it at build time
+ *  (Vite's library build leaves it untouched, unlike `import.meta.env.DEV`). */
+export const isDev = process.env.NODE_ENV !== 'production';
