@@ -111,6 +111,10 @@ export const useProgrammaticRun = ({
         }
       }
       if (signal.aborted) return { status: 'aborted' };
+      // Re-check the lock after the typed loop: the pane may have been
+      // locked mid-type (first-program exit during replay), at which
+      // point writing to the shared filesystem via submit is wrong.
+      if (inputLockedRef.current) return { status: 'refused', reason: 'locked' };
       setLine('');
       // Program stdin accepts blank lines as valid input; the shell
       // mirrors a visitor's Enter on an empty prompt, which is a no-op.

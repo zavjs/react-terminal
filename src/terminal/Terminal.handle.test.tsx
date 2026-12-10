@@ -748,6 +748,36 @@ describe('TerminalHandle: run', () => {
     expect(events).toEqual([]);
   });
 
+  it('refuses with locked when the pane locks mid-type', async () => {
+    const seen: string[] = [];
+    // A first-program that exits after a short delay locks the pane
+    // partway through a typed replay targeted at it.
+    let exitNow: (() => void) | null = null;
+    const quit: Program = {
+      name: 'quit',
+      async run() {
+        await new Promise<void>((resolve) => { exitNow = resolve; });
+      },
+    };
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        tabs={[{ label: 'P', key: 'p', program: quit }]}
+        onCommand={(cmd) => seen.push(cmd)}
+      />
+    );
+    await flush();
+    let p: Promise<unknown>;
+    act(() => { p = ref.current!.run('p', 'ls -la', { typed: { delay: 20 } }); });
+    // Fire the program's exit mid-type. The pane will lock on the next
+    // tick; the run should refuse rather than submit after that.
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); exitNow!(); });
+    let result;
+    await act(async () => { result = await p!; });
+    expect(result).toEqual({ status: 'refused', reason: 'locked' });
+  });
+
   it('a throwing onCommand still fulfills run() as ready (never rejects)', async () => {
     const ref = createRef<TerminalHandle>();
     render(<Terminal ref={ref} onCommand={() => { throw new Error('host bug'); }} />);
