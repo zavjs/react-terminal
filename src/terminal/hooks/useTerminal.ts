@@ -7,6 +7,7 @@ import { parse } from '../utils/lex';
 import { useCompletion } from './useCompletion';
 import { makeProgramCtx } from '../utils/makeProgramCtx';
 import { applyOutput, renderLine, emptyLineState, type LineState } from '../utils/output';
+import { createReadySignal } from '../utils/readySignal';
 
 const NOP_BUS: Bus = {
   send: () => {},
@@ -103,28 +104,10 @@ export const useTerminal = ({
   const promptResolverRef = useRef<((value: string) => void) | null>(null);
   const inputQueueRef = useRef<string[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
-  // One-shot "pane is ready" waiters. Resolves `true` when a ready event
-  // fires, or `false` when the caller's signal aborts first.
-  const readyWaitersRef = useRef<Set<() => void>>(new Set());
-  const resolveReady = useCallback(() => {
-    const waiters = readyWaitersRef.current;
-    if (!waiters.size) return;
-    const fns = Array.from(waiters);
-    waiters.clear();
-    fns.forEach(fn => fn());
-  }, []);
-  const waitForNextReady = useCallback((signal: AbortSignal): Promise<boolean> =>
-    new Promise<boolean>((resolve) => {
-      const done = (ok: boolean) => {
-        readyWaitersRef.current.delete(onReady);
-        resolve(ok);
-      };
-      const onReady = () => done(true);
-      readyWaitersRef.current.add(onReady);
-      if (signal.aborted) return done(false);
-      signal.addEventListener('abort', () => done(false), { once: true });
-    }),
-  []);
+  // Pane-ready waiters. `notify()` fires at the four ready points (shell
+  // prompt back, program prompt, program exit, line handed to a program);
+  // `wait(signal)` resolves `true` on notify or `false` on abort.
+  const [ready] = useState(createReadySignal);
   const programHistoryRef = useRef<string[]>([]);
   const programHistoryIndexRef = useRef(-1);
   const programCompleterRef = useRef<((input: string) => string[]) | null>(null);
@@ -222,7 +205,7 @@ export const useTerminal = ({
       setInterruptHandler: (handler) => { interruptHandlerRef.current = handler; },
       setTabTitle: (title) => onTitleChangeRef.current?.(title),
       requestExit: () => onExitRef.current?.(),
-      onPromptCalled: resolveReady,
+      onPromptCalled: ready.notify,
     });
 
     program.run(ctx)
@@ -255,9 +238,9 @@ export const useTerminal = ({
         }
         // Program exited: any `run()` still waiting for ready after a
         // command that launched this program can resolve now.
-        resolveReady();
+        ready.notify();
       });
-  }, [appendLog, writeOutput, closeOpenLine, bus, resolveReady]);
+  }, [appendLog, writeOutput, closeOpenLine, bus, ready]);
 
   const execute = useCallback((raw: string) => {
     // Read from the refs so successive synchronous `run()` calls (both in
@@ -296,9 +279,9 @@ export const useTerminal = ({
     } else {
       // No program launched: the shell prompt is already back. Any `run()`
       // call that registered a ready waiter before submit resolves here.
-      resolveReady();
+      ready.notify();
     }
-  }, [allCommands, appendLog, onCommand, setTree, launchProgram, bus, resolveReady]);
+  }, [allCommands, appendLog, onCommand, setTree, launchProgram, bus, ready]);
 
   const submitInput = useCallback((value: string, currentPrompt: string) => {
     closeOpenLine();
@@ -324,8 +307,8 @@ export const useTerminal = ({
     }
     // The line has been handed off (direct prompt resolution or typeahead).
     // From `run()`'s perspective the pane is ready for the next line now.
-    resolveReady();
-  }, [closeOpenLine, resolveReady]);
+    ready.notify();
+  }, [closeOpenLine, ready]);
 
   const navigateProgramHistory = useCallback((dir: 'up' | 'down'): string | null => {
     const h = programHistoryRef.current;
@@ -389,7 +372,7 @@ export const useTerminal = ({
     inputLocked,
     line,
     setLine,
-    waitForNextReady,
+    waitForNextReady: ready.wait,
     submitInput,
     submitProgramInput,
     abortProgram,
