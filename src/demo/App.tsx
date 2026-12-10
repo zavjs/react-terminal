@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Terminal, { createBus } from '../terminal';
-import type { TerminalProfile, TerminalHandle, TerminalLayout } from '../terminal';
+import type { TerminalProfile, TerminalHandle, TerminalLayout, Bus } from '../terminal';
 import { profiles, defaultProfileKey } from './profiles';
 import { storage } from './storage';
 import { heistTree } from './heist/tree';
@@ -58,17 +58,28 @@ const App = () => {
     [layout, getHandle],
   );
 
-  // One replay at a time. Firing again cancels the in-flight one, then
-  // starts fresh — matches the "scrub to start" feel of a video player.
-  // Bus-level cleanup (restart, unmount) happens in the bus effect below,
-  // where the subscription is wired alongside the other heist listeners.
+  // One replay at a time. Firing again cancels the in-flight one, resets the
+  // Terminal through `heist:restart` so the visitor sees the mission from a
+  // clean slate, then starts the script once the fresh Terminal has mounted
+  // and published its initial layout snapshot. Bus-level cleanup on
+  // unmount/restart happens in the bus effect below. The `watch` callback
+  // itself is declared later, after `bus` is in scope.
   const watchRef = useRef<WatchHandle | null>(null);
+  const pendingWatchRef = useRef(false);
   useEffect(() => () => watchRef.current?.cancel(), []);
-  const watch = useCallback(() => {
-    const handle = terminalRef.current;
-    if (!handle) return;
-    watchRef.current?.cancel();
-    watchRef.current = startWatch(handle);
+  // The latest bus is mirrored into a ref so `handleLayout` can hand it to
+  // `startWatch` without being torn down and re-created on each restart —
+  // `onLayoutChange` is read once by the Terminal, so the stable identity
+  // matters more than a tight dep array.
+  const busRef = useRef<Bus<HeistEvents> | null>(null);
+  const handleLayout = useCallback((snapshot: TerminalLayout) => {
+    setLayout(snapshot);
+    if (pendingWatchRef.current && terminalRef.current) {
+      pendingWatchRef.current = false;
+      watchRef.current = startWatch(terminalRef.current, {
+        bus: busRef.current ?? undefined,
+      });
+    }
   }, []);
 
   // Fire-and-forget: a failing or slow fetch can't block the demo render.
@@ -111,6 +122,10 @@ const App = () => {
     return { bus: b, services: [ircd, chanserv, gh0st], comms: commsProgram };
   }, [terminalKey]);
 
+  // Keep the busRef pointed at the current bus so the next replay observes
+  // `mission:progress` on the right instance after a restart.
+  busRef.current = bus;
+
   // Browser-side effects live here, not inside services.
   useEffect(() => {
     const offOpen = bus.on('heist:open-link', (payload) => {
@@ -122,6 +137,12 @@ const App = () => {
       setTerminalKey(k => k + 1);
     });
     return () => { offOpen(); offRestart(); };
+  }, [bus]);
+
+  const watch = useCallback(() => {
+    watchRef.current?.cancel();
+    pendingWatchRef.current = true;
+    bus.send('heist:restart');
   }, [bus]);
 
   const handleProfileChange = (p: TerminalProfile) => {
@@ -141,7 +162,7 @@ const App = () => {
       <Terminal
         key={terminalKey}
         ref={terminalRef}
-        onLayoutChange={setLayout}
+        onLayoutChange={handleLayout}
         username="operative"
         machineName="mainframe"
         profiles={allProfiles}

@@ -1,4 +1,6 @@
-import type { TerminalHandle } from '../../terminal';
+import type { Bus, TerminalHandle } from '../../terminal';
+import type { HeistEvents } from './events';
+import type { MissionProgress } from './mission';
 
 /** Default per-character delay for the typed replay. Matches the library's
  *  `run({ typed: true })` default so the whole 25s number stays close to the
@@ -6,30 +8,40 @@ import type { TerminalHandle } from '../../terminal';
 const TYPED_DELAY_MS = 40;
 const SHELL_TAB = 'shell';
 
-/** One scripted step. `focus` moves the viewer to a tab, `type` drives a
- *  command through the shell (via the library's `run()`), `wait` holds the
- *  stage. The orchestrator runs them in order; a cancel at any point stops
- *  the sequence without resuming. */
+/** One scripted step. `focus` moves the viewer to a tab; `type` drives a
+ *  command through the shell (via the library's `run()`); `wait` holds the
+ *  stage; `awaitProgress` yields until the heist's `mission:progress` bus
+ *  event reports at least `done` completed goals, so typed commands land in
+ *  sync with the narrative COMMS beats rather than on a flat timer. The
+ *  orchestrator runs steps in order; a cancel at any point stops the
+ *  sequence without resuming. */
 export type WatchStep =
   | { kind: 'focus'; tab: string }
   | { kind: 'type'; command: string; typed?: number }
-  | { kind: 'wait'; ms: number };
+  | { kind: 'wait'; ms: number }
+  | { kind: 'awaitProgress'; done: number; timeoutMs?: number };
 
-/** The mission replay. Timing is picked so a visitor watching without
- *  touching anything lands near the "0:25" promise in the menu label.
- *  The exact beats live here rather than in `menus.ts` because the
- *  menu only knows "start the replay" — pacing belongs with the script. */
+/** The mission replay. Beats are pinned to `mission:progress` tick points
+ *  (0 = intro done, 1 = ls acknowledged, 2 = mission.txt read, 3 = payload
+ *  accepted) so the shell commands land after GH0ST's narration catches up
+ *  rather than on a guessed timer. Small `wait` buffers between a progress
+ *  tick and the next typed command give the final narration line a beat to
+ *  land before it's drowned out by typing. */
 export const DEFAULT_SCRIPT: ReadonlyArray<WatchStep> = [
   { kind: 'focus', tab: SHELL_TAB },
+  { kind: 'awaitProgress', done: 0, timeoutMs: 8000 },
   { kind: 'wait', ms: 400 },
   { kind: 'type', command: 'ls' },
-  { kind: 'wait', ms: 1200 },
+  { kind: 'awaitProgress', done: 1, timeoutMs: 5000 },
+  { kind: 'wait', ms: 1800 },
   { kind: 'type', command: 'cat mission.txt' },
-  { kind: 'wait', ms: 3200 },
+  { kind: 'awaitProgress', done: 2, timeoutMs: 5000 },
+  { kind: 'wait', ms: 1800 },
   { kind: 'type', command: 'transfer resume.md GH0ST' },
-  // GH0ST's story bot drives COMMS from here. Hold long enough that the
-  // transfer completes and the resume pay-off appears before we release.
-  { kind: 'wait', ms: 14000 },
+  // Transfer itself takes several seconds; the story bot then dumps the
+  // resume, says goodbye, and hands off to ChanServ. 30s covers the slow path.
+  { kind: 'awaitProgress', done: 3, timeoutMs: 30000 },
+  { kind: 'wait', ms: 3500 },
 ];
 
 export type WatchHandle = {
@@ -48,6 +60,9 @@ type StartOptions = {
   globalTarget?: Pick<Window, 'addEventListener' | 'removeEventListener'>;
   /** Override the per-char delay for `type` steps that don't carry their own. */
   typedDelayMs?: number;
+  /** Heist bus. Required to resolve `awaitProgress` steps; without it those
+   *  steps resolve immediately (the script falls back to pure timer pacing). */
+  bus?: Bus<HeistEvents>;
 };
 
 const abortableDelay = (ms: number, signal: AbortSignal): Promise<void> =>
@@ -65,7 +80,9 @@ const abortableDelay = (ms: number, signal: AbortSignal): Promise<void> =>
  *  The library's `run()` already cancels its own typing on a keystroke or
  *  click inside a pane; this orchestrator layers a window-level cancel on
  *  top so a click or key outside the pane (or between typed steps, during
- *  a `wait`) also lets the visitor take back control. */
+ *  a `wait`) also lets the visitor take back control. When `bus` is
+ *  supplied, step pacing follows `mission:progress` rather than guessed
+ *  timers, so narration from COMMS always leads the shell. */
 export const startWatch = (
   handle: TerminalHandle,
   options: StartOptions = {},
@@ -77,6 +94,37 @@ export const startWatch = (
     options.globalTarget ?? (typeof window !== 'undefined' ? window : {
       addEventListener: () => {},
       removeEventListener: () => {},
+    });
+  const bus = options.bus;
+
+  // Latest mission progress seen on the bus. Kept outside each `awaitProgress`
+  // so a step that targets an already-reached level resolves immediately
+  // instead of waiting for the next (possibly never) emission.
+  let latestProgress: MissionProgress | null = null;
+  const offProgress = bus
+    ? bus.on('mission:progress', (p) => { if (p) latestProgress = p; })
+    : () => {};
+
+  const waitForProgress = (done: number, timeoutMs: number): Promise<void> =>
+    new Promise((resolve) => {
+      if (!bus) return resolve();
+      if (ac.signal.aborted) return resolve();
+      if (latestProgress && latestProgress.done >= done) return resolve();
+      let settled = false;
+      const settle = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        off();
+        ac.signal.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      const timer = setTimeout(settle, timeoutMs);
+      const off = bus.on('mission:progress', (p) => {
+        if (p && p.done >= done) settle();
+      });
+      const onAbort = () => settle();
+      ac.signal.addEventListener('abort', onAbort, { once: true });
     });
 
   const onInput = () => ac.abort();
@@ -94,6 +142,7 @@ export const startWatch = (
     clearTimeout(attachTimer);
     target.removeEventListener('keydown', onInput, { capture: true });
     target.removeEventListener('pointerdown', onInput, { capture: true });
+    offProgress();
   };
 
   const done = (async () => {
@@ -105,6 +154,8 @@ export const startWatch = (
         } else if (step.kind === 'type') {
           const typed = step.typed ?? typedDefault;
           await handle.run(step.command, { typed, tab: SHELL_TAB });
+        } else if (step.kind === 'awaitProgress') {
+          await waitForProgress(step.done, step.timeoutMs ?? 10000);
         } else {
           await abortableDelay(step.ms, ac.signal);
         }

@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
 import { startWatch, DEFAULT_SCRIPT, type WatchStep } from './watch';
+import { createBus } from '../../terminal';
 import type { TerminalHandle } from '../../terminal';
+import type { HeistEvents } from './events';
+import type { MissionProgress } from './mission';
 
 const noopTarget: Pick<Window, 'addEventListener' | 'removeEventListener'> = {
   addEventListener: () => {},
@@ -101,5 +104,82 @@ describe('startWatch', () => {
       'cat mission.txt',
       'transfer resume.md GH0ST',
     ]);
+  });
+
+  it('awaitProgress steps yield until mission:progress reaches the target', async () => {
+    const bus = createBus<HeistEvents>();
+    const order: string[] = [];
+    const handle = makeHandle({
+      run: vi.fn(async (cmd: string) => { order.push(`run:${cmd}`); }),
+    });
+    const script: WatchStep[] = [
+      { kind: 'awaitProgress', done: 1, timeoutMs: 500 },
+      { kind: 'type', command: 'ls' },
+    ];
+    const watch = startWatch(handle, { script, globalTarget: noopTarget, bus });
+    // No progress published yet — the typed command must not have fired.
+    await new Promise(r => setTimeout(r, 10));
+    expect(order).toEqual([]);
+    const payload: MissionProgress = { done: 1, total: null, complete: false };
+    bus.send('mission:progress', payload);
+    await watch.done;
+    expect(order).toEqual(['run:ls']);
+  });
+
+  it('awaitProgress resolves immediately when the bus has already surpassed the target', async () => {
+    const bus = createBus<HeistEvents>();
+    bus.send('mission:progress', { done: 2, total: 3, complete: false });
+    const handle = makeHandle({ run: vi.fn(async () => {}) });
+    const script: WatchStep[] = [
+      { kind: 'awaitProgress', done: 1, timeoutMs: 5000 },
+      { kind: 'type', command: 'ls' },
+    ];
+    // The subscription is wired inside startWatch, so the pre-emitted event
+    // only matters if the orchestrator reaches awaitProgress before anything
+    // else is published. Publish again right after start so `latestProgress`
+    // is populated before the first awaitProgress tick.
+    const watch = startWatch(handle, { script, globalTarget: noopTarget, bus });
+    bus.send('mission:progress', { done: 2, total: 3, complete: false });
+    await watch.done;
+    expect(handle.run).toHaveBeenCalledWith('ls', expect.objectContaining({ tab: 'shell' }));
+  });
+
+  it('awaitProgress resolves after its timeout even without a progress event', async () => {
+    const bus = createBus<HeistEvents>();
+    const started = Date.now();
+    const handle = makeHandle({ run: vi.fn(async () => {}) });
+    const script: WatchStep[] = [
+      { kind: 'awaitProgress', done: 99, timeoutMs: 40 },
+      { kind: 'type', command: 'ls' },
+    ];
+    await startWatch(handle, { script, globalTarget: noopTarget, bus }).done;
+    expect(Date.now() - started).toBeGreaterThanOrEqual(30);
+    expect(handle.run).toHaveBeenCalled();
+  });
+
+  it('awaitProgress without a bus falls through instantly', async () => {
+    const handle = makeHandle({ run: vi.fn(async () => {}) });
+    const script: WatchStep[] = [
+      { kind: 'awaitProgress', done: 1, timeoutMs: 10000 },
+      { kind: 'type', command: 'ls' },
+    ];
+    const started = Date.now();
+    await startWatch(handle, { script, globalTarget: noopTarget }).done;
+    expect(Date.now() - started).toBeLessThan(100);
+    expect(handle.run).toHaveBeenCalled();
+  });
+
+  it('the default script gates every typed command on a progress tick', () => {
+    const kinds = DEFAULT_SCRIPT.map(s => s.kind);
+    // Each `type` step must be preceded (somewhere before it) by an
+    // `awaitProgress`, so a slow narration never gets overwritten.
+    let seenProgress = false;
+    for (const kind of kinds) {
+      if (kind === 'awaitProgress') seenProgress = true;
+      if (kind === 'type') {
+        expect(seenProgress).toBe(true);
+        seenProgress = false;
+      }
+    }
   });
 });
