@@ -14,9 +14,11 @@ const defaultArgs = () => ({
 const findMenu = (menus: Menu[], id: string) => menus.find(m => m.id === id)!;
 
 describe('buildMenus: structure', () => {
-  it('returns five menus in Mac OS 9 order', () => {
+  it('returns the four active menus in Mac OS 9 order', () => {
+    // Projects is temporarily hidden; the helper is kept in the source for
+    // easy restoration but is not included in the menu bar.
     const menus = buildMenus(defaultArgs());
-    expect(menus.map(m => m.id)).toEqual(['henri', 'projects', 'writing', 'links', 'heist']);
+    expect(menus.map(m => m.id)).toEqual(['henri', 'writing', 'links', 'heist']);
   });
 
   it('appends the Window menu after Heist when supplied', () => {
@@ -72,21 +74,10 @@ describe('buildMenus: Henri', () => {
   });
 });
 
-describe('buildMenus: Projects', () => {
-  it('marks The Heist as checked', () => {
-    const projects = findMenu(buildMenus(defaultArgs()), 'projects');
-    const heist = projects.items.find(i => i.id === 'heist')!;
-    expect(heist.kind).toBe('check');
-    expect(heist.kind === 'check' ? heist.checked : false).toBe(true);
-  });
-
-  it('does not define its own ⌘1..⌘3 shortcuts (reserved for the Window tab switcher)', () => {
-    const projects = findMenu(buildMenus(defaultArgs()), 'projects');
-    projects.items.forEach(item => {
-      if ('shortcut' in item && item.shortcut) {
-        expect(item.shortcut.startsWith('⌘')).toBe(false);
-      }
-    });
+describe('buildMenus: Projects (currently hidden)', () => {
+  it('is not present in the menu bar', () => {
+    const menus = buildMenus(defaultArgs());
+    expect(menus.find(m => m.id === 'projects')).toBeUndefined();
   });
 });
 

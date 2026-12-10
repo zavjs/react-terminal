@@ -84,7 +84,9 @@ const buildHenri = ({ copyEmail }: BuildArgs): Menu => ({
   ],
 });
 
-const buildProjects = (): Menu => ({
+// Kept but unused while the Projects menu is hidden. Underscore prefix lets
+// the eslint rule leave it alone; drop the prefix when restoring the entry.
+const _buildProjects = (): Menu => ({
   id: 'projects',
   title: 'Projects',
   // Shortcuts omitted: ⌘1..⌘9 are reserved for the Window menu's tab switcher,
@@ -146,12 +148,15 @@ const buildHeist = ({ restart, watch }: BuildArgs): Menu => ({
   ],
 });
 
-/** Build the menu bar. Pure. Ordering: Henri · Projects · Writing · Links ·
- *  Heist · Window (when supplied). */
+/** Build the menu bar. Pure. Ordering: Henri · Writing · Links · Heist ·
+ *  Window (when supplied).
+ *
+ *  Projects is temporarily hidden: the two linked projects still point at
+ *  `#` placeholders. `buildProjects` is kept in the file (and the `projects`
+ *  menu id reserved) so restoring the entry is a one-line change. */
 export const buildMenus = (args: BuildArgs): Menu[] => {
   const menus = [
     buildHenri(args),
-    buildProjects(),
     buildWriting(args),
     buildLinks(),
     buildHeist(args),
