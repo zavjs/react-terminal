@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
 import { createRef } from 'react';
-import { render, act } from '@testing-library/react';
-import Terminal from './index';
+import { render, act, fireEvent } from '@testing-library/react';
+import Terminal, { createBus } from './index';
 import type { TerminalHandle } from './types';
 import type { TerminalLayout } from './hooks/layoutSnapshot';
-import type { Program } from './types';
+import type { Program, ShellCommandEvent } from './types';
 
 const flush = (ms = 20) =>
   act(async () => { await new Promise(r => setTimeout(r, ms)); });
@@ -210,6 +210,255 @@ describe('TerminalHandle: tabs={false}', () => {
     expect(ref.current!.swap()).toBe(false);
     expect(ref.current!.unsplit()).toBe(false);
     expect(ref.current!.setRatio(0.5)).toBe(false);
+  });
+});
+
+describe('TerminalHandle: run', () => {
+  const findInput = (container: HTMLElement): HTMLElement => {
+    const el = container.querySelector('[contenteditable]');
+    if (!el) throw new Error('input element not found');
+    return el as HTMLElement;
+  };
+
+  it('instant run submits a shell command and fires onCommand', async () => {
+    const seen: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        onCommand={(cmd) => seen.push(cmd)}
+      />
+    );
+    await flush();
+    await act(async () => { await ref.current!.run('pwd'); });
+    expect(seen).toEqual(['pwd']);
+  });
+
+  it('typed run grows the input text and resolves after submit', async () => {
+    const seen: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    const { container } = render(
+      <Terminal ref={ref} onCommand={(cmd) => seen.push(cmd)} />
+    );
+    await flush();
+    const input = findInput(container);
+    let p: Promise<void>;
+    act(() => { p = ref.current!.run('pwd', { typed: 5 }); });
+    // Give the first char a chance to land.
+    await act(async () => { await new Promise(r => setTimeout(r, 2)); });
+    expect(input.textContent?.length ?? 0).toBeGreaterThan(0);
+    expect(input.textContent?.length ?? 0).toBeLessThan('pwd'.length + 1);
+    // Let the rest of the run complete.
+    await act(async () => { await p!; });
+    expect(seen).toEqual(['pwd']);
+    // The input is cleared after submit.
+    expect(input.textContent ?? '').toBe('');
+  });
+
+  it('keydown during a typed run cancels and keeps already-typed chars', async () => {
+    const seen: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    const { container } = render(
+      <Terminal ref={ref} onCommand={(cmd) => seen.push(cmd)} />
+    );
+    await flush();
+    const input = findInput(container);
+    let p: Promise<void>;
+    // Slow enough that we can interrupt before the last char lands.
+    act(() => { p = ref.current!.run('echo hello world', { typed: 50 }); });
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+    const partial = input.textContent ?? '';
+    expect(partial.length).toBeGreaterThan(0);
+    expect(partial.length).toBeLessThan('echo hello world'.length);
+    act(() => { fireEvent.keyDown(input, { key: 'x' }); });
+    await act(async () => { await p!; });
+    // No submit happened.
+    expect(seen).toEqual([]);
+    // Partial text is still in the input for the user to finish editing.
+    expect(input.textContent ?? '').toBe(partial);
+  });
+
+  it('pointer-down on the pane cancels an in-flight typed run', async () => {
+    const seen: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    const { container } = render(
+      <Terminal ref={ref} onCommand={(cmd) => seen.push(cmd)} />
+    );
+    await flush();
+    const input = findInput(container);
+    let p: Promise<void>;
+    act(() => { p = ref.current!.run('ls', { typed: 50 }); });
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+    // Fire pointerdown on the scrollable pane container (the input's grandparent).
+    const pane = input.closest('div[class]')!.parentElement!.parentElement!;
+    act(() => { fireEvent.pointerDown(pane); });
+    await act(async () => { await p!; });
+    expect(seen).toEqual([]);
+  });
+
+  it('typed:true uses the default per-char delay', async () => {
+    const seen: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    render(<Terminal ref={ref} onCommand={(cmd) => seen.push(cmd)} />);
+    await flush();
+    const started = Date.now();
+    await act(async () => { await ref.current!.run('abc', { typed: true }); });
+    const elapsed = Date.now() - started;
+    // Default is 40ms/char × 3 chars = 120ms. Allow jitter on slow CI.
+    expect(elapsed).toBeGreaterThan(80);
+    expect(seen).toEqual(['abc']);
+  });
+
+  it('tab option routes to the named tab even when it is not active', async () => {
+    const received: string[] = [];
+    const prog: Program = {
+      name: 'listen',
+      async run(ctx) {
+        while (!ctx.signal.aborted) {
+          const line = await ctx.prompt();
+          received.push(line);
+        }
+      },
+    };
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        tabs={[
+          { label: 'A', key: 'alpha' },
+          { label: 'B', key: 'bravo', program: prog },
+        ]}
+      />
+    );
+    await flush();
+    // Alpha stays active; the typed input lands in bravo anyway.
+    expect(ref.current!.getLayout().activeTab).toBe('alpha');
+    await act(async () => { await ref.current!.run('hi', { tab: 'bravo' }); });
+    expect(received).toEqual(['hi']);
+  });
+
+  it('routes to the program when stdin is owned', async () => {
+    const received: string[] = [];
+    const prog: Program = {
+      name: 'echoer',
+      async run(ctx) {
+        while (!ctx.signal.aborted) {
+          const line = await ctx.prompt();
+          received.push(line);
+        }
+      },
+    };
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        tabs={[{ label: 'P', key: 'prog', program: prog }]}
+      />
+    );
+    await flush();
+    await act(async () => { await ref.current!.run('one two', { tab: 'prog' }); });
+    expect(received).toEqual(['one two']);
+  });
+
+  it('resolves without error when the target tab is unknown', async () => {
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        tabs={[{ label: 'A', key: 'alpha' }]}
+      />
+    );
+    await flush();
+    await expect(ref.current!.run('pwd', { tab: 'ghost' })).resolves.toBeUndefined();
+  });
+
+  it('typed: false submits instantly, like omitting the option', async () => {
+    const seen: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    render(<Terminal ref={ref} onCommand={(cmd) => seen.push(cmd)} />);
+    await flush();
+    const started = Date.now();
+    await act(async () => { await ref.current!.run('pwd', { typed: false }); });
+    expect(Date.now() - started).toBeLessThan(40);
+    expect(seen).toEqual(['pwd']);
+  });
+
+  it('is a no-op when the pane input is locked', async () => {
+    const seen: string[] = [];
+    // A first-tab program that resolves immediately locks the pane with
+    // `[Process completed]`, which is the only path into `inputLocked`.
+    const quit: Program = {
+      name: 'quit',
+      async run() { /* resolve immediately */ },
+    };
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        tabs={[{ label: 'P', key: 'p', program: quit }]}
+        onCommand={(cmd) => seen.push(cmd)}
+      />
+    );
+    await flush();
+    await act(async () => { await ref.current!.run('pwd', { tab: 'p' }); });
+    expect(seen).toEqual([]);
+  });
+
+  it('starting a new run aborts the previous one', async () => {
+    const seen: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    render(<Terminal ref={ref} onCommand={(cmd) => seen.push(cmd)} />);
+    await flush();
+    let first: Promise<void>;
+    act(() => { first = ref.current!.run('first-command', { typed: 50 }); });
+    // Let a couple of characters land, then start a second run that overtakes it.
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+    await act(async () => { await ref.current!.run('pwd'); });
+    await act(async () => { await first!; });
+    // Only the second (instant) run produced a submission.
+    expect(seen).toEqual(['pwd']);
+  });
+
+  it('can run again after a cancelled replay', async () => {
+    const seen: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    const { container } = render(
+      <Terminal ref={ref} onCommand={(cmd) => seen.push(cmd)} />
+    );
+    await flush();
+    const input = container.querySelector('[contenteditable]') as HTMLElement;
+    let first: Promise<void>;
+    act(() => { first = ref.current!.run('ls', { typed: 50 }); });
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+    act(() => { fireEvent.keyDown(input, { key: 'x' }); });
+    await act(async () => { await first!; });
+    expect(seen).toEqual([]);
+    // Clear the input so the follow-up run isn't preceded by junk text.
+    input.textContent = '';
+    await act(async () => { await ref.current!.run('pwd'); });
+    expect(seen).toEqual(['pwd']);
+  });
+
+  it('emits shell:command on the bus for programmatic submissions', async () => {
+    const bus = createBus<{ 'shell:command': ShellCommandEvent }>();
+    const events: ShellCommandEvent[] = [];
+    bus.on('shell:command', (ev) => { if (ev) events.push(ev); });
+    const ref = createRef<TerminalHandle>();
+    render(<Terminal ref={ref} bus={bus} />);
+    await flush();
+    await act(async () => { await ref.current!.run('pwd'); });
+    expect(events).toHaveLength(1);
+    expect(events[0].command).toBe('pwd');
+    expect(events[0].ok).toBe(true);
+  });
+
+  it('with tabs={false}, an explicit tab arg is ignored and the sole pane runs', async () => {
+    const seen: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    render(<Terminal ref={ref} tabs={false} onCommand={(cmd) => seen.push(cmd)} />);
+    await flush();
+    await act(async () => { await ref.current!.run('pwd', { tab: 'does-not-exist' }); });
+    expect(seen).toEqual(['pwd']);
   });
 });
 

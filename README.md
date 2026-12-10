@@ -181,7 +181,9 @@ function App() {
 
 **Event** (`onLayoutChange`): fires once after mount with the initial snapshot, then after every real change. Not called for no-op actions. Ratio drags publish once at pointer release; keyboard nudges publish immediately. Under StrictMode the initial call may fire twice in development.
 
-**Handle** (`TerminalHandle`): `getLayout()`, `focusTab(key)`, `newTab({ label?, program? })`, `closeTab(key)`, `split(direction, { with? })`, `swap()`, `unsplit()`, `setRatio(ratio)`. Each command returns `true` when it changed the layout and `false` when it was a no-op (unknown key, `swap` without a split, closing the last tab). `newTab` returns the generated key or `''` when tabs are disabled. Commands never throw and never remount a pane.
+**Handle** (`TerminalHandle`): `getLayout()`, `focusTab(key)`, `newTab({ label?, program? })`, `closeTab(key)`, `split(direction, { with? })`, `swap()`, `unsplit()`, `setRatio(ratio)`, `run(command, { typed?, tab? })`. Each layout command returns `true` when it changed the layout and `false` when it was a no-op (unknown key, `swap` without a split, closing the last tab). `newTab` returns the generated key or `''` when tabs are disabled. Commands never throw and never remount a pane.
+
+`run(command, options?)` types a command into a pane and submits it, as if the visitor had done it. Pass `typed: true` for the default 40ms/char replay or a number for a custom per-char delay; omit it to submit instantly. `tab` picks the target pane (defaults to the active tab). If a program owns stdin, the line is sent as program input. A keydown or click on the pane cancels an in-flight replay and leaves whatever has been typed so far in the input, so the visitor can finish editing. The promise resolves whether the run completed or was cancelled.
 
 ## How it works
 

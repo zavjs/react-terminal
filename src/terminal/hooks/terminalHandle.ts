@@ -1,7 +1,10 @@
 import type { Dispatch, MutableRefObject } from 'react';
 import { nanoid } from 'nanoid';
 import { layoutReducer, type LayoutAction, type LayoutState } from './layoutReducer';
+import type { PaneControllerRegistry } from './paneControllers';
 import type { TerminalHandle, TerminalLayout } from '../types';
+
+const DEFAULT_TYPED_DELAY_MS = 40;
 
 type HandleDeps = {
   stateRef: MutableRefObject<LayoutState>;
@@ -9,6 +12,7 @@ type HandleDeps = {
   dispatchRef: MutableRefObject<Dispatch<LayoutAction>>;
   hasTabsRef: MutableRefObject<boolean>;
   registry: MutableRefObject<Map<string, AbortController>>;
+  paneControllers: MutableRefObject<PaneControllerRegistry>;
 };
 
 /** Build the public imperative handle. Pure factory — no React. Each method
@@ -21,6 +25,7 @@ export const createTerminalHandle = ({
   dispatchRef,
   hasTabsRef,
   registry,
+  paneControllers,
 }: HandleDeps): TerminalHandle => {
   const idForKey = (key: string): string | null => {
     const t = stateRef.current.tabList.find(x => x.key === key);
@@ -94,5 +99,29 @@ export const createTerminalHandle = ({
     swap: () => hasTabsRef.current && run({ type: 'swap' }),
     unsplit: () => hasTabsRef.current && run({ type: 'unsplit' }),
     setRatio: (ratio) => hasTabsRef.current && run({ type: 'setRatio', ratio }),
+
+    run: async (command, options = {}) => {
+      // Target: an explicit `tab` key when `tabs` is on, otherwise whichever
+      // pane holds the active tab. In single-pane (`tabs={false}`) mode the
+      // reducer still carries one tab id, so the registry has exactly one
+      // controller to resolve against.
+      let targetId: string | null = null;
+      if (hasTabsRef.current && options.tab !== undefined) {
+        const match = stateRef.current.tabList.find(t => t.key === options.tab);
+        targetId = match ? match.id : null;
+      } else {
+        targetId = stateRef.current.activeId;
+      }
+      if (!targetId) return;
+      const ctrl = paneControllers.current.get(targetId);
+      if (!ctrl) return;
+
+      const typed = options.typed === true
+        ? DEFAULT_TYPED_DELAY_MS
+        : typeof options.typed === 'number'
+          ? Math.max(0, options.typed)
+          : 0;
+      await ctrl.run(command, { typed });
+    },
   };
 };

@@ -4,12 +4,17 @@ import type { TerminalProps, Program } from './types';
 import { useTerminal } from './hooks/useTerminal';
 import { ansiToSpans } from './utils/ansi';
 import { renderLine } from './utils/output';
+import { setInputText } from './utils/inputDom';
+import { usePinToBottom } from './hooks/usePinToBottom';
+import { useProgrammaticRun } from './hooks/useProgrammaticRun';
+import type { PaneControllerRegistry } from './hooks/paneControllers';
 import styles from './Terminal.module.css';
 
 export type TerminalPaneProps = TerminalProps & {
   autoStart?: Program;
   tabId?: string;
   registry?: MutableRefObject<Map<string, AbortController>>;
+  paneControllers?: MutableRefObject<PaneControllerRegistry>;
   onTitleChange?: (title: string) => void;
   onOutput?: () => void;
   onExit?: () => void;
@@ -17,7 +22,7 @@ export type TerminalPaneProps = TerminalProps & {
 };
 
 export const TerminalPane = (props: TerminalPaneProps) => {
-  const { autoStart, tabId, registry, onTitleChange, onOutput, onExit, autoFocus = true, ...terminalProps } = props;
+  const { autoStart, tabId, registry, paneControllers, onTitleChange, onOutput, onExit, autoFocus = true, ...terminalProps } = props;
   const {
     log, openLine, prompt, programPrompt, inputLocked,
     submitInput, submitProgramInput, abortProgram,
@@ -30,6 +35,19 @@ export const TerminalPane = (props: TerminalPaneProps) => {
   const inputRef = useRef<HTMLDivElement>(null);
   const completionsRef = useRef<string[]>([]);
   const completionIdxRef = useRef(0);
+
+  const setInputValue = useCallback((text: string) => {
+    const el = inputRef.current;
+    if (el) setInputText(el, text);
+  }, []);
+
+  const { cancelActiveRun } = useProgrammaticRun({
+    tabId, paneControllers,
+    setInputValue,
+    submitInput, submitProgramInput,
+    prompt, programPrompt,
+    isProgramRunning, inputLocked,
+  });
 
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus();
@@ -46,46 +64,7 @@ export const TerminalPane = (props: TerminalPaneProps) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (containerRef.current) {
-      containerRef.current.scrollTop = containerRef.current.scrollHeight;
-    }
-  }, [log, openLine]);
-
-  // `scrollHeight` reads 0 while a pane is `display: none`, so output
-  // received while hidden can't be scrolled at the time — reattach to
-  // the bottom whenever the pane changes size.
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    if (typeof ResizeObserver === 'undefined') return;
-    const AT_BOTTOM_THRESHOLD_PX = 8;
-    let wasAtBottom = true;
-    const onScroll = () => {
-      wasAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight < AT_BOTTOM_THRESHOLD_PX;
-    };
-    const observer = new ResizeObserver(() => {
-      if (wasAtBottom) el.scrollTop = el.scrollHeight;
-    });
-    el.addEventListener('scroll', onScroll);
-    observer.observe(el);
-    return () => {
-      el.removeEventListener('scroll', onScroll);
-      observer.disconnect();
-    };
-  }, []);
-
-  const setInputValue = useCallback((text: string) => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.textContent = text;
-    const range = document.createRange();
-    const sel = window.getSelection();
-    range.selectNodeContents(el);
-    range.collapse(false);
-    sel?.removeAllRanges();
-    sel?.addRange(range);
-  }, []);
+  usePinToBottom(containerRef, [log, openLine]);
 
   const resetCompletion = () => {
     completionsRef.current = [];
@@ -94,6 +73,11 @@ export const TerminalPane = (props: TerminalPaneProps) => {
 
   const handleKeyDown = useCallback((event: ReactKeyboardEvent) => {
     if (inputLocked) return;
+    // A user keystroke returns control to the visitor mid-replay. We only
+    // tear down the run — the keystroke itself continues through its normal
+    // path so what they typed lands in the input alongside any characters
+    // already written by the typed replay.
+    cancelActiveRun();
     if (event.key === 'Tab') {
       event.preventDefault();
       if (isProgramRunning) {
@@ -175,12 +159,13 @@ export const TerminalPane = (props: TerminalPaneProps) => {
       clearLog();
       return;
     }
-  }, [prompt, submitInput, submitProgramInput, abortProgram, isProgramRunning, inputLocked, navigateHistory, navigateProgramHistory, programCompleterRef, setInputValue, clearLog, complete]);
+  }, [prompt, submitInput, submitProgramInput, abortProgram, isProgramRunning, inputLocked, navigateHistory, navigateProgramHistory, programCompleterRef, setInputValue, clearLog, complete, cancelActiveRun]);
 
   return (
     <div
       ref={containerRef}
       className={styles.container}
+      onPointerDown={cancelActiveRun}
       onClick={() => inputRef.current?.focus()}
     >
       <div className={styles.content}>

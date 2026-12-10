@@ -22,6 +22,7 @@ const mockHandle = (): TerminalHandle => ({
   swap: vi.fn(() => true),
   unsplit: vi.fn(() => true),
   setRatio: vi.fn(() => true),
+  run: vi.fn(async () => {}),
 });
 
 describe('buildWindowMenu', () => {

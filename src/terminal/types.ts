@@ -186,9 +186,17 @@ export type TerminalProps = {
   onLayoutChange?: (layout: TerminalLayout) => void;
 };
 
-/** Imperative command handle for the layout. Every command returns `true` when
- *  it changed the layout and `false` when it was a no-op. With `tabs={false}`
- *  every layout command returns `false`. Commands never throw. */
+export type RunOptions = {
+  /** Replay as if typed: `true` → 40ms per character, a number → that delay in
+   *  ms. Omitted (or `false`) submits instantly. */
+  typed?: boolean | number;
+  /** Target tab key. Defaults to the active tab. Ignored when `tabs={false}`. */
+  tab?: string;
+};
+
+/** Imperative command handle for the layout. Every layout command returns
+ *  `true` when it changed the layout and `false` when it was a no-op. With
+ *  `tabs={false}` every layout command returns `false`. Commands never throw. */
 export type TerminalHandle = {
   /** The current snapshot — the same object the last `onLayoutChange` call
    *  received. Reflects state at the last commit, not pending changes. */
@@ -202,4 +210,11 @@ export type TerminalHandle = {
   swap(): boolean;
   unsplit(): boolean;
   setRatio(ratio: number): boolean;
+  /** Type a command into the terminal as if the user had done it, then submit.
+   *  If a program owns stdin, the command is sent as program input. Any
+   *  keydown or click on the target pane while a typed replay is in flight
+   *  cancels it; already-typed characters stay in the input so the visitor
+   *  can finish editing. The promise resolves whether the run completed or
+   *  was cancelled — it never rejects. */
+  run(command: string, options?: RunOptions): Promise<void>;
 };

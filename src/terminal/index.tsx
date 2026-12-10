@@ -5,6 +5,7 @@ import { resolveTabStyle } from './tabStyle';
 import { useBackgroundServices } from './hooks/useBackgroundServices';
 import { useTabs } from './hooks/useTabs';
 import { useLayoutApi } from './hooks/useLayoutApi';
+import type { PaneControllerRegistry } from './hooks/paneControllers';
 import { SettingsModal } from './components/SettingsModal';
 import { WindowChrome } from './components/WindowChrome/WindowChrome';
 import { createBus } from './utils/bus';
@@ -34,6 +35,7 @@ const Terminal = forwardRef<TerminalHandle, TerminalProps>((props, ref) => {
   sharedTreeRef.current = sharedTree;
 
   const registry = useRef(new Map<string, AbortController>());
+  const paneControllers = useRef<PaneControllerRegistry>(new Map());
   const teardownTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const tabContentRef = useRef<HTMLDivElement>(null);
@@ -56,6 +58,7 @@ const Terminal = forwardRef<TerminalHandle, TerminalProps>((props, ref) => {
     dispatch,
     hasTabs,
     registry,
+    paneControllers,
     onLayoutChange: props.onLayoutChange,
     ref,
   });
@@ -129,6 +132,7 @@ const Terminal = forwardRef<TerminalHandle, TerminalProps>((props, ref) => {
           autoStart={tab.program}
           tabId={tab.id}
           registry={registry}
+          paneControllers={paneControllers}
           onTitleChange={(title) => dispatch({ type: 'rename', id: tab.id, label: title })}
           onOutput={() => dispatch({ type: 'markUnread', id: tab.id })}
           onExit={() => closeTab(tab.id)}
@@ -137,7 +141,12 @@ const Terminal = forwardRef<TerminalHandle, TerminalProps>((props, ref) => {
       )}
     />
   ) : (
-    <TerminalPane {...props} bus={activeBus} />
+    <TerminalPane
+      {...props}
+      bus={activeBus}
+      tabId={layoutState.tabList[0]?.id}
+      paneControllers={paneControllers}
+    />
   );
 
   return (
@@ -179,5 +188,5 @@ export { createBus } from './utils/bus';
 export { resolvePath, getNodeAtPath } from './utils/path';
 export { hyperlink } from './utils/hyperlink';
 export { isDir } from './types';
-export type { TerminalProps, TerminalHandle, TabConfig, InitialLayout, Command, CommandResult, Tree, TreeNode, FileNode, DirNode, TerminalProfile, CursorStyle, Program, ProgramCtx, Bus, ShellCommandEvent, ChromePreset, ChromePart } from './types';
+export type { TerminalProps, TerminalHandle, RunOptions, TabConfig, InitialLayout, Command, CommandResult, Tree, TreeNode, FileNode, DirNode, TerminalProfile, CursorStyle, Program, ProgramCtx, Bus, ShellCommandEvent, ChromePreset, ChromePart } from './types';
 export type { TerminalLayout, TerminalLayoutTab, TerminalLayoutSplit } from './types';

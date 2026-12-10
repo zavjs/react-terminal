@@ -3,6 +3,7 @@ import type { Dispatch, ForwardedRef, MutableRefObject } from 'react';
 import { toLayoutSnapshot } from './layoutSnapshot';
 import { createTerminalHandle } from './terminalHandle';
 import type { LayoutAction, LayoutState } from './layoutReducer';
+import type { PaneControllerRegistry } from './paneControllers';
 import type { TerminalHandle, TerminalLayout } from '../types';
 
 type Args = {
@@ -10,6 +11,7 @@ type Args = {
   dispatch: Dispatch<LayoutAction>;
   hasTabs: boolean;
   registry: MutableRefObject<Map<string, AbortController>>;
+  paneControllers: MutableRefObject<PaneControllerRegistry>;
   onLayoutChange?: (layout: TerminalLayout) => void;
   ref: ForwardedRef<TerminalHandle>;
 };
@@ -31,6 +33,7 @@ export const useLayoutApi = ({
   dispatch,
   hasTabs,
   registry,
+  paneControllers,
   onLayoutChange,
   ref,
 }: Args): UseLayoutApiReturn => {
@@ -73,7 +76,7 @@ export const useLayoutApi = ({
 
   useImperativeHandle(
     ref,
-    () => createTerminalHandle({ stateRef, snapshotRef, dispatchRef, hasTabsRef, registry }),
+    () => createTerminalHandle({ stateRef, snapshotRef, dispatchRef, hasTabsRef, registry, paneControllers }),
     // The factory reads everything through refs, so it only needs to be
     // constructed once; subsequent renders refresh the refs in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
