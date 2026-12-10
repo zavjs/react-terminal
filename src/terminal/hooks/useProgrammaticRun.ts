@@ -13,7 +13,10 @@ type Args = {
   submitProgramInput: (value: string, prompt: string) => void;
   prompt: string;
   programPrompt: string | null;
-  isProgramRunning: boolean;
+  /** Synchronous ref — the render-time boolean lags state commits by a
+   *  tick and can lie to the routing check when a promise continuation
+   *  wakes between launch and the next render. */
+  isProgramRunningRef: MutableRefObject<boolean>;
   inputLocked: boolean;
 };
 
@@ -67,7 +70,9 @@ export const useProgrammaticRun = (args: Args): UseProgrammaticRunReturn => {
       setLine('');
 
       // Blank shell line: mirrors a visitor's Enter on an empty prompt.
-      const { isProgramRunning } = live.current;
+      // Read from the ref, not the render-time boolean — a program that
+      // just launched (prompt or exit) may not have re-rendered yet.
+      const isProgramRunning = live.current.isProgramRunningRef.current;
       if (!isProgramRunning && line.trim() === '') return { status: 'ready' };
 
       // Register the ready waiter *before* submit so a synchronous resolve

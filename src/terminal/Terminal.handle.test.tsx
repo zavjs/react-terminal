@@ -582,6 +582,47 @@ describe('TerminalHandle: run', () => {
     expect(seen).toEqual(['pwd']);
   });
 
+  it('an untyped queued run after a program launch routes to program stdin, not the shell', async () => {
+    const received: string[] = [];
+    const seen: string[] = [];
+    // The custom command launches a program that immediately prompts.
+    // Firing the prompt is synchronous inside the submit path, which
+    // releases the next queued run — the routing check must see the
+    // program as running, not read a stale render-time boolean.
+    const asker: Command = {
+      name: 'ask',
+      description: 'ask: prompts for input',
+      execute: () => ({
+        program: {
+          name: 'ask',
+          async run(ctx) {
+            const v = await ctx.prompt();
+            received.push(v);
+            await new Promise(() => {}); // park
+          },
+        },
+      }),
+    };
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        commands={[asker]}
+        onCommand={(cmd) => seen.push(cmd)}
+      />
+    );
+    await flush();
+    await act(async () => {
+      await Promise.all([
+        ref.current!.run(DEFAULT_KEY, 'ask'),
+        ref.current!.run(DEFAULT_KEY, 'answer'),
+      ]);
+    });
+    // Only `ask` dispatched to the shell; `answer` went to the program.
+    expect(seen).toEqual(['ask']);
+    expect(received).toEqual(['answer']);
+  });
+
   it('runs on different tabs execute in parallel', async () => {
     const receivedA: string[] = [];
     const receivedB: string[] = [];

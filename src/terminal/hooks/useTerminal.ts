@@ -96,6 +96,12 @@ export const useTerminal = ({
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [isProgramRunning, setIsProgramRunning] = useState(false);
+  // Synchronous mirror of `isProgramRunning`. Program routing in `run()`
+  // can be reached through a promise continuation before the next render
+  // commits the state, so the ref — updated exactly at `launchProgram`
+  // and at program exit — is what tells the submit path which channel
+  // (shell vs program stdin) owns the line *right now*.
+  const isProgramRunningRef = useRef(false);
   const [programPrompt, setProgramPrompt] = useState<string | null>(null);
   const [inputLocked, setInputLocked] = useState(false);
   const echoEnabledRef = useRef(true);
@@ -187,6 +193,7 @@ export const useTerminal = ({
     programHistoryRef.current = [];
     programHistoryIndexRef.current = -1;
     programCompleterRef.current = null;
+    isProgramRunningRef.current = true;
     setIsProgramRunning(true);
     setProgramPrompt('');
 
@@ -230,6 +237,7 @@ export const useTerminal = ({
         programHistoryRef.current = [];
         programHistoryIndexRef.current = -1;
         programCompleterRef.current = null;
+        isProgramRunningRef.current = false;
         setIsProgramRunning(false);
         setProgramPrompt(null);
         if (opts?.isFirstProgram) {
@@ -383,6 +391,7 @@ export const useTerminal = ({
     clearLog,
     complete,
     isProgramRunning,
+    isProgramRunningRef,
     appendLog,
   };
 };
