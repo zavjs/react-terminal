@@ -171,7 +171,9 @@ export const useProgrammaticRun = ({
     const reg = paneControllers.current;
     reg.set(tabId, controller);
     return () => {
-      reg.delete(tabId, controller);
+      // Guard against clobbering a freshly-registered controller from a
+      // stale closure.
+      if (reg.get(tabId) === controller) reg.delete(tabId);
       // Tab close or Terminal unmount while a run is in flight: resolve
       // the still-pending enterLine as aborted by tripping its signal.
       runAbortRef.current?.abort();

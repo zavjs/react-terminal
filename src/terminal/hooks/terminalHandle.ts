@@ -2,7 +2,7 @@ import type { Dispatch, MutableRefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { nanoid } from 'nanoid';
 import { layoutReducer, type LayoutAction, type LayoutState } from './layoutReducer';
-import type { PaneController, PaneControllerRegistry } from './paneControllers';
+import type { PaneControllerRegistry } from './paneControllers';
 import { isDev } from '../utils/isDev';
 import type { RunResult, TerminalHandle, TerminalLayout } from '../types';
 
@@ -107,10 +107,6 @@ export const createTerminalHandle = ({
       if (next === current) return false;
       registry.current.get(id)?.abort();
       registry.current.delete(id);
-      // Fail any queued `run()` still waiting for this pane to register —
-      // the pane will never mount now, so leaving the waiter hanging would
-      // deadlock the queue.
-      paneControllers.current.rejectWaiters(id);
       stateRef.current = next;
       dispatchRef.current(action);
       return true;
@@ -149,38 +145,20 @@ export const createTerminalHandle = ({
         const match = stateRef.current.tabList.find(t => t.key === key);
         const targetId = match ? match.id : null;
         if (!targetId) return { status: 'refused', reason: 'unknown-tab' };
-
-        // A `newTab()` in the same event-loop task hasn't had its pane's
-        // registration effect run yet, so the registry may briefly lack a
-        // controller for a live tab. Yield once to hand React a window
-        // to commit and fire the pane's effects, then wait a short budget
-        // for `set()` to come in; after that, give up with `unknown-tab`
-        // instead of hanging.
-        let ctrl: PaneController | null | undefined = paneControllers.current.get(targetId);
-        if (!ctrl) {
-          await new Promise<void>((r) => setTimeout(r, 0));
-          ctrl = paneControllers.current.get(targetId);
-        }
-        if (!ctrl) {
-          const waitAc = new AbortController();
-          const forwardCallerAbort = () => waitAc.abort();
-          options.signal?.addEventListener('abort', forwardCallerAbort, { once: true });
-          ctrl = await paneControllers.current.waitFor(targetId, waitAc.signal, 250);
-          options.signal?.removeEventListener('abort', forwardCallerAbort);
-          if (!ctrl) {
-            if (options.signal?.aborted) return { status: 'aborted' };
-            return { status: 'refused', reason: 'unknown-tab' };
-          }
-        }
-        // Re-check the tab still exists after any yield; the signal path
-        // doesn't cover a `closeTab` that happens between register and
-        // the lookup's return.
-        const stillLive = stateRef.current.tabList.some(t => t.id === targetId);
-        if (!stillLive) return { status: 'refused', reason: 'unknown-tab' };
+        // `newTab`'s `flushSync` + the pane's `useLayoutEffect` guarantee
+        // the controller is registered before `newTab` returns, so by the
+        // time this runs for any live tab the lookup succeeds.
+        const ctrl = paneControllers.current.get(targetId);
+        if (!ctrl) return { status: 'refused', reason: 'unknown-tab' };
 
         if (options.focus !== false && hasTabsRef.current) {
           dispatch({ type: 'activate', id: targetId });
         }
+        // Re-check the tab still exists after the focus dispatch; a
+        // reducer rejection (unknown id) would have made the controller
+        // reference stale.
+        const stillLive = stateRef.current.tabList.some(t => t.id === targetId);
+        if (!stillLive) return { status: 'refused', reason: 'unknown-tab' };
 
         const delay = options.typed === true
           ? DEFAULT_TYPED_DELAY_MS
