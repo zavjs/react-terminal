@@ -2,7 +2,7 @@ import type { Dispatch, MutableRefObject } from 'react';
 import { nanoid } from 'nanoid';
 import { layoutReducer, type LayoutAction, type LayoutState } from './layoutReducer';
 import type { PaneControllerRegistry } from './paneControllers';
-import type { TerminalHandle, TerminalLayout } from '../types';
+import type { RunResult, TerminalHandle, TerminalLayout } from '../types';
 
 const DEFAULT_TYPED_DELAY_MS = 40;
 
@@ -32,7 +32,7 @@ export const createTerminalHandle = ({
     return t ? t.id : null;
   };
 
-  const run = (action: LayoutAction): boolean => {
+  const dispatch = (action: LayoutAction): boolean => {
     const current = stateRef.current;
     const next = layoutReducer(current, action);
     if (next === current) return false;
@@ -41,13 +41,20 @@ export const createTerminalHandle = ({
     return true;
   };
 
+  // One queue per public tab key. Successive `run()` calls on the same key
+  // are chained so the second only begins once the first resolves, mirroring
+  // how a visitor can only press Enter once at a time. A cancelled first
+  // run still lets the second begin — the chain waits on resolution, not
+  // on success.
+  const runQueues = new Map<string, Promise<unknown>>();
+
   return {
     getLayout: () => snapshotRef.current,
 
     focusTab: (key) => {
       if (!hasTabsRef.current) return false;
       const id = idForKey(key);
-      return id ? run({ type: 'activate', id }) : false;
+      return id ? dispatch({ type: 'activate', id }) : false;
     },
 
     newTab: (options) => {
@@ -93,55 +100,67 @@ export const createTerminalHandle = ({
         if (!resolved) return false;
         withId = resolved;
       }
-      return run({ type: 'split', direction, with: withId });
+      return dispatch({ type: 'split', direction, with: withId });
     },
 
-    swap: () => hasTabsRef.current && run({ type: 'swap' }),
-    unsplit: () => hasTabsRef.current && run({ type: 'unsplit' }),
-    setRatio: (ratio) => hasTabsRef.current && run({ type: 'setRatio', ratio }),
+    swap: () => hasTabsRef.current && dispatch({ type: 'swap' }),
+    unsplit: () => hasTabsRef.current && dispatch({ type: 'unsplit' }),
+    setRatio: (ratio) => hasTabsRef.current && dispatch({ type: 'setRatio', ratio }),
 
-    run: async (key, line, options = {}) => {
+    run: (key, line, options = {}) => {
       // Reject multi-line input up front so the caller gets a clear reason
-      // instead of a half-typed replay. `\r\n` and `\n` both count.
+      // instead of a half-typed replay. Fast-fails without touching the queue.
       if (/[\r\n]/.test(line)) {
-        return { status: 'refused', reason: 'multiline' };
+        return Promise.resolve<RunResult>({ status: 'refused', reason: 'multiline' });
       }
 
-      // The reducer always carries at least one tab id — even under
-      // `tabs={false}` — so looking up by key works uniformly.
-      const match = stateRef.current.tabList.find(t => t.key === key);
-      const targetId = match ? match.id : null;
-      if (!targetId) {
-        return { status: 'refused', reason: 'unknown-tab' };
-      }
-      const ctrl = paneControllers.current.get(targetId);
-      if (!ctrl) {
-        return { status: 'refused', reason: 'unknown-tab' };
-      }
+      // Chain this call onto any existing queue for the same key. Resolution
+      // of the previous entry is enough — a cancelled run still releases
+      // the next one.
+      const prev = runQueues.get(key) ?? Promise.resolve();
+      const next = prev.then(async (): Promise<RunResult> => {
+        // Resolve the target *now*, inside the queue, so a tab that was
+        // live at call time but closed while waiting fails with the right
+        // reason instead of stale data.
+        const match = stateRef.current.tabList.find(t => t.key === key);
+        const targetId = match ? match.id : null;
+        if (!targetId) return { status: 'refused', reason: 'unknown-tab' };
+        const ctrl = paneControllers.current.get(targetId);
+        if (!ctrl) return { status: 'refused', reason: 'unknown-tab' };
 
-      // Bring the target forward (visible, focused) unless the caller
-      // explicitly opts out. On narrow layouts only one pane is shown, so
-      // this is what makes the replay visible there at all.
-      if (options.focus !== false && hasTabsRef.current) {
-        run({ type: 'activate', id: targetId });
-      }
+        if (options.focus !== false && hasTabsRef.current) {
+          dispatch({ type: 'activate', id: targetId });
+        }
 
-      const delay = options.typed === true
-        ? DEFAULT_TYPED_DELAY_MS
-        : options.typed && typeof options.typed === 'object'
-          ? Math.max(0, options.typed.delay)
-          : 0;
+        const delay = options.typed === true
+          ? DEFAULT_TYPED_DELAY_MS
+          : options.typed && typeof options.typed === 'object'
+            ? Math.max(0, options.typed.delay)
+            : 0;
 
-      // Externally supplied AbortSignal: forward aborts into the controller's
-      // own signal so the pane can tear down its typed loop.
-      const ac = new AbortController();
-      const external = options.signal;
-      if (external) {
-        if (external.aborted) ac.abort();
-        else external.addEventListener('abort', () => ac.abort(), { once: true });
-      }
+        const ac = new AbortController();
+        const external = options.signal;
+        const forwardAbort = () => ac.abort();
+        if (external) {
+          if (external.aborted) ac.abort();
+          else external.addEventListener('abort', forwardAbort, { once: true });
+        }
 
-      return ctrl.enterLine(line, { delay, signal: ac.signal });
+        try {
+          return await ctrl.enterLine(line, { delay, signal: ac.signal });
+        } finally {
+          if (external) external.removeEventListener('abort', forwardAbort);
+        }
+      });
+
+      runQueues.set(key, next);
+      // Clean up the slot when this entry resolves, but only if a newer
+      // entry hasn't already taken it over.
+      next.finally(() => {
+        if (runQueues.get(key) === next) runQueues.delete(key);
+      });
+
+      return next;
     },
   };
 };

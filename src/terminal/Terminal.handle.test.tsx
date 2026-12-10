@@ -422,19 +422,85 @@ describe('TerminalHandle: run', () => {
     expect(received).toEqual(['one two']);
   });
 
-  it('starting a new run on the same tab aborts the previous one', async () => {
+  it('two runs on the same tab execute in order', async () => {
     const seen: string[] = [];
     const ref = createRef<TerminalHandle>();
     render(<Terminal ref={ref} onCommand={(cmd) => seen.push(cmd)} />);
     await flush();
     let first: Promise<unknown>;
-    act(() => { first = ref.current!.run(DEFAULT_KEY, 'first-command', { typed: { delay: 50 } }); });
+    let second: Promise<unknown>;
+    act(() => {
+      first = ref.current!.run(DEFAULT_KEY, 'first', { typed: { delay: 20 } });
+      second = ref.current!.run(DEFAULT_KEY, 'second');
+    });
+    let r1, r2;
+    await act(async () => { r1 = await first!; r2 = await second!; });
+    expect(r1).toEqual({ status: 'ready' });
+    expect(r2).toEqual({ status: 'ready' });
+    expect(seen).toEqual(['first', 'second']);
+  });
+
+  it('a cancelled first run still releases the queued second run', async () => {
+    const seen: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    const { container } = render(
+      <Terminal ref={ref} onCommand={(cmd) => seen.push(cmd)} />
+    );
+    await flush();
+    const input = findInput(container);
+    let first: Promise<unknown>;
+    let second: Promise<unknown>;
+    act(() => {
+      first = ref.current!.run(DEFAULT_KEY, 'first', { typed: { delay: 80 } });
+      // Queue a second run; it waits for the first to resolve.
+      second = ref.current!.run(DEFAULT_KEY, 'pwd');
+    });
     await act(async () => { await new Promise(r => setTimeout(r, 30)); });
-    await act(async () => { await ref.current!.run(DEFAULT_KEY, 'pwd'); });
-    let firstResult;
-    await act(async () => { firstResult = await first!; });
-    expect(firstResult).toEqual({ status: 'aborted' });
+    // Visitor hands control back during the first run.
+    act(() => { fireEvent.keyDown(input, { key: 'x' }); });
+    let r1, r2;
+    await act(async () => { r1 = await first!; r2 = await second!; });
+    expect(r1).toEqual({ status: 'aborted' });
+    expect(r2).toEqual({ status: 'ready' });
     expect(seen).toEqual(['pwd']);
+  });
+
+  it('runs on different tabs execute in parallel', async () => {
+    const receivedA: string[] = [];
+    const receivedB: string[] = [];
+    const prog = (sink: string[]): Program => ({
+      name: 'sink',
+      async run(ctx) {
+        while (!ctx.signal.aborted) {
+          const v = await ctx.prompt();
+          sink.push(v);
+        }
+      },
+    });
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        tabs={[
+          { label: 'A', key: 'a', program: prog(receivedA) },
+          { label: 'B', key: 'b', program: prog(receivedB) },
+        ]}
+      />
+    );
+    await flush();
+    const started = Date.now();
+    // Each run types 'x' twice at 50ms/char. If serialized the total would
+    // approach 200ms; parallel keeps it near 100ms.
+    await act(async () => {
+      await Promise.all([
+        ref.current!.run('a', 'xx', { typed: { delay: 50 } }),
+        ref.current!.run('b', 'yy', { typed: { delay: 50 } }),
+      ]);
+    });
+    const elapsed = Date.now() - started;
+    expect(receivedA).toEqual(['xx']);
+    expect(receivedB).toEqual(['yy']);
+    expect(elapsed).toBeLessThan(180);
   });
 
   it('clears a half-typed line before the replay (Ctrl-U semantics)', async () => {
