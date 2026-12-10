@@ -13,10 +13,12 @@ type Props = {
   bus: Bus<HeistEvents>;
   /** Optional Window menu wired by the host to a TerminalHandle. */
   windowMenu?: Menu;
+  /** Optional replay starter wired by the host to a TerminalHandle. */
+  watch?: () => void;
   children: ReactNode;
 };
 
-export const Desktop = ({ bus, windowMenu, children }: Props) => {
+export const Desktop = ({ bus, windowMenu, watch, children }: Props) => {
   const posts = usePosts();
   const [mission, setMission] = useState<MissionProgress | null>(null);
 
@@ -40,8 +42,8 @@ export const Desktop = ({ bus, windowMenu, children }: Props) => {
   const restart = useMemo(() => () => bus.send('heist:restart'), [bus]);
 
   const menus = useMemo(
-    () => buildMenus({ posts, copyEmail, restart, windowMenu }),
-    [posts, copyEmail, restart, windowMenu],
+    () => buildMenus({ posts, copyEmail, restart, watch, windowMenu }),
+    [posts, copyEmail, restart, watch, windowMenu],
   );
 
   return (

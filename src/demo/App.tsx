@@ -13,6 +13,7 @@ import { ircClient } from './irc/client';
 import type { HeistEvents } from './heist/events';
 import { Desktop } from './desktop/Desktop/Desktop';
 import { buildWindowMenu } from './desktop/data/windowMenu';
+import { startWatch, type WatchHandle } from './heist/watch';
 
 const COMMS_TITLE = 'irc #ops';
 const SHELL_TITLE = 'operative@mainframe';
@@ -56,6 +57,19 @@ const App = () => {
     () => buildWindowMenu(layout, getHandle),
     [layout, getHandle],
   );
+
+  // One replay at a time. Firing again cancels the in-flight one, then
+  // starts fresh — matches the "scrub to start" feel of a video player.
+  // Bus-level cleanup (restart, unmount) happens in the bus effect below,
+  // where the subscription is wired alongside the other heist listeners.
+  const watchRef = useRef<WatchHandle | null>(null);
+  useEffect(() => () => watchRef.current?.cancel(), []);
+  const watch = useCallback(() => {
+    const handle = terminalRef.current;
+    if (!handle) return;
+    watchRef.current?.cancel();
+    watchRef.current = startWatch(handle);
+  }, []);
 
   // Fire-and-forget: a failing or slow fetch can't block the demo render.
   // `~/blog/`'s contents object is shared by reference with the heist tree,
@@ -102,7 +116,11 @@ const App = () => {
     const offOpen = bus.on('heist:open-link', (payload) => {
       if (payload) window.open(payload.url, '_blank', 'noopener,noreferrer');
     });
-    const offRestart = bus.on('heist:restart', () => setTerminalKey(k => k + 1));
+    const offRestart = bus.on('heist:restart', () => {
+      watchRef.current?.cancel();
+      watchRef.current = null;
+      setTerminalKey(k => k + 1);
+    });
     return () => { offOpen(); offRestart(); };
   }, [bus]);
 
@@ -119,7 +137,7 @@ const App = () => {
   };
 
   return (
-    <Desktop bus={bus} windowMenu={windowMenu}>
+    <Desktop bus={bus} windowMenu={windowMenu} watch={watch}>
       <Terminal
         key={terminalKey}
         ref={terminalRef}

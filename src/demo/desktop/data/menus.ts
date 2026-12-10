@@ -42,6 +42,10 @@ type BuildArgs = {
   posts: MenuPost[];
   copyEmail: () => void | Promise<void>;
   restart: () => void;
+  /** Kick off the scripted mission replay. Supplied by the host alongside
+   *  the terminal handle. When omitted, the Watch Replay row stays
+   *  disabled — the menu can be built before the terminal is ready. */
+  watch?: () => void;
   /** Optional Window menu built from the TerminalLayout snapshot. */
   windowMenu?: Menu;
 };
@@ -129,11 +133,13 @@ const buildLinks = (): Menu => ({
   ],
 });
 
-const buildHeist = ({ restart }: BuildArgs): Menu => ({
+const buildHeist = ({ restart, watch }: BuildArgs): Menu => ({
   id: 'heist',
   title: 'Heist',
   items: [
-    { kind: 'disabled', id: 'replay', label: 'Watch Replay (0:25)', shortcut: '⌘P' },
+    watch
+      ? { kind: 'action', id: 'replay', label: 'Watch Replay (0:25)', shortcut: '⌘P', onSelect: watch }
+      : { kind: 'disabled', id: 'replay', label: 'Watch Replay (0:25)', shortcut: '⌘P' },
     { kind: 'action', id: 'restart', label: 'Restart Mission', shortcut: '⌘N', onSelect: restart },
     sep('sep-1'),
     { kind: 'link', id: 'how-built', label: 'How It Was Built…', href: REACT_TERMINAL_URL },

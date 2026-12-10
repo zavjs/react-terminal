@@ -171,11 +171,27 @@ describe('buildMenus: Links', () => {
 });
 
 describe('buildMenus: Heist', () => {
-  it('has Watch Replay (disabled), Restart Mission, separator, How It Was Built', () => {
+  it('has Watch Replay, Restart Mission, separator, How It Was Built in order', () => {
     const heist = findMenu(buildMenus(defaultArgs()), 'heist');
     expect(heist.items.map(i => i.id)).toEqual(['replay', 'restart', 'sep-1', 'how-built']);
+  });
+
+  it('Watch Replay stays disabled when no watch handler is supplied', () => {
+    const heist = findMenu(buildMenus(defaultArgs()), 'heist');
     const replay = heist.items.find(i => i.id === 'replay')!;
     expect(replay.kind).toBe('disabled');
+  });
+
+  it('Watch Replay becomes an action and fires the handler when supplied', () => {
+    let called = 0;
+    const heist = findMenu(
+      buildMenus({ ...defaultArgs(), watch: () => { called++; } }),
+      'heist',
+    );
+    const replay = heist.items.find(i => i.id === 'replay')!;
+    expect(replay.kind).toBe('action');
+    if (replay.kind === 'action') replay.onSelect();
+    expect(called).toBe(1);
   });
 
   it('Restart Mission calls the supplied handler', () => {
