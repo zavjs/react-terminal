@@ -195,7 +195,7 @@ Types a line into the target tab and presses Enter — think `tmux send-keys`: a
 type RunOptions = {
   typed?: boolean | { delay: number };  // true = 40ms/char, {delay} = custom. Omitted = instant.
   focus?: boolean;                       // default true: bring the target forward before typing.
-  signal?: AbortSignal;                  // aborts the run before Enter.
+  signal?: AbortSignal;                  // cancels the run; see below for post-Enter behavior.
 };
 
 type RunResult =
@@ -204,7 +204,9 @@ type RunResult =
   | { status: 'aborted' };
 ```
 
-`run()` resolves `{ status: 'ready' }` as soon as the pane is able to accept the next line: the shell prompt is back, a program launched by the command reached `ctx.prompt()`, that program exits, or the submitted line was handed to a running program. `refused` means the run never typed anything. `aborted` means a keydown or pointerdown inside the pane, the external signal, a tab close, or a Terminal unmount cancelled the run before Enter — any already-typed characters stay on the edit line.
+`run()` resolves `{ status: 'ready' }` as soon as the pane is able to accept the next line: the shell prompt is back, a program launched by the command reached `ctx.prompt()`, that program exits, or the submitted line was handed to a running program. `refused` means the run never typed anything.
+
+`aborted` means the host stopped waiting — fired by a keydown or pointerdown inside the pane, `options.signal`, a tab close, or a Terminal unmount. **Before Enter** (during the typed loop) the submit never fires and partial characters stay on the edit line for the visitor to finish. **After Enter** the line has already been submitted and any launched program keeps running on its own schedule; `aborted` only tells you `run()` stopped waiting for readiness, not that the submit was undone.
 
 Two `run()` calls on the same key queue in order. Two on different keys run in parallel.
 

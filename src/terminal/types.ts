@@ -192,7 +192,11 @@ export type RunOptions = {
   typed?: boolean | { delay: number };
   /** Bring the target tab forward before running. Default `true`. */
   focus?: boolean;
-  /** Abort the run before Enter. See README for post-Enter behavior. */
+  /** Cancels the run. Before Enter: stops typing, the submit never fires,
+   *  partial text stays on the edit line. After Enter: the line has
+   *  already been submitted and any launched program keeps running — the
+   *  signal only short-circuits `run()`'s wait for readiness, which then
+   *  resolves `aborted`. */
   signal?: AbortSignal;
 };
 
