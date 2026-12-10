@@ -856,12 +856,24 @@ describe('TerminalHandle: run', () => {
     expect(result).toEqual({ status: 'refused', reason: 'locked' });
   });
 
-  it('a throwing onCommand still fulfills run() as ready (never rejects)', async () => {
+  it('a throwing onCommand still fulfills run() as ready, surfacing the error', async () => {
     const ref = createRef<TerminalHandle>();
-    render(<Terminal ref={ref} onCommand={() => { throw new Error('host bug'); }} />);
-    await flush();
-    const result = await act(async () => ref.current!.run(DEFAULT_KEY, 'pwd'));
-    expect(result).toEqual({ status: 'ready' });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // `reportError` exists in modern runtimes; stub it off so console.error
+    // is what the catch falls back to for this test.
+    const prevReport = (globalThis as { reportError?: unknown }).reportError;
+    (globalThis as { reportError?: unknown }).reportError = undefined;
+    try {
+      render(<Terminal ref={ref} onCommand={() => { throw new Error('host bug'); }} />);
+      await flush();
+      const result = await act(async () => ref.current!.run(DEFAULT_KEY, 'pwd'));
+      expect(result).toEqual({ status: 'ready' });
+      expect(err).toHaveBeenCalledTimes(1);
+      expect((err.mock.calls[0][0] as Error).message).toBe('host bug');
+    } finally {
+      err.mockRestore();
+      (globalThis as { reportError?: unknown }).reportError = prevReport;
+    }
   });
 
   it('aborted: closing the target tab mid-run resolves aborted', async () => {

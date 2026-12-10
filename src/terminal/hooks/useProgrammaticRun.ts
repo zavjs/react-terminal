@@ -135,11 +135,14 @@ export const useProgrammaticRun = ({
         } else {
           submitInputRef.current(line, promptRef.current);
         }
-      } catch {
-        // `onCommand` or any other downstream listener may throw. `run()`
-        // is documented to never reject, so swallow and still report the
-        // submission as having happened — the side effects already
-        // landed.
+      } catch (err) {
+        // The line was submitted and side effects (echo, history, tree)
+        // already landed; `run()` is documented to never reject. But host
+        // bugs in `onCommand` or a downstream listener must stay visible —
+        // surface the error through `reportError` (or `console.error`) and
+        // still resolve `ready`.
+        if (typeof reportError === 'function') reportError(err);
+        else console.error(err);
         return { status: 'ready' };
       }
       // Race ready vs abort. Abort takes precedence — but at this point
