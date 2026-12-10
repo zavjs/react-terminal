@@ -33,7 +33,7 @@ export const TerminalPane = (props: TerminalPaneProps) => {
   const { autoStart, tabId, registry, paneControllers, onTitleChange, onOutput, onExit, autoFocus = true, ...terminalProps } = props;
   const {
     log, openLine, prompt, programPrompt, inputLocked,
-    line, setLine,
+    line, setLine, waitForNextReady,
     submitInput, submitProgramInput, abortProgram,
     launchProgram, navigateHistory, navigateProgramHistory, programCompleterRef,
     clearLog, complete,
@@ -62,7 +62,7 @@ export const TerminalPane = (props: TerminalPaneProps) => {
 
   const { cancelActiveRun } = useProgrammaticRun({
     tabId, paneControllers,
-    setLine,
+    setLine, waitForNextReady,
     submitInput, submitProgramInput,
     prompt, programPrompt,
     isProgramRunning, inputLocked,

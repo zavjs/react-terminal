@@ -10,6 +10,11 @@ type Args = {
   /** Write a string into the edit buffer. The pane renders it and keeps the
    *  caret at the end — this hook never touches the DOM directly. */
   setLine: (text: string) => void;
+  /** Returns a promise that resolves the next time the pane is ready for
+   *  another line: command finished with no program launched, program
+   *  reached `ctx.prompt()`, program exited, or input handed off to a
+   *  running program. Registered *before* submit so the signal isn't lost. */
+  waitForNextReady: () => Promise<void>;
   submitInput: (value: string, prompt: string) => void;
   submitProgramInput: (value: string, prompt: string) => void;
   prompt: string;
@@ -36,6 +41,7 @@ export const useProgrammaticRun = ({
   tabId,
   paneControllers,
   setLine,
+  waitForNextReady,
   submitInput,
   submitProgramInput,
   prompt,
@@ -49,6 +55,8 @@ export const useProgrammaticRun = ({
   submitInputRef.current = submitInput;
   const submitProgramInputRef = useRef(submitProgramInput);
   submitProgramInputRef.current = submitProgramInput;
+  const waitForNextReadyRef = useRef(waitForNextReady);
+  waitForNextReadyRef.current = waitForNextReady;
   const promptRef = useRef(prompt);
   promptRef.current = prompt;
   const programPromptRef = useRef(programPrompt);
@@ -104,16 +112,29 @@ export const useProgrammaticRun = ({
       }
       if (signal.aborted) return { status: 'aborted' };
       setLine('');
+      // Register the ready waiter *before* submit so a synchronous
+      // resolve-ready inside the submit path (empty command, or a program
+      // that calls `ctx.prompt()` on the same tick) still notifies us.
+      const ready = waitForNextReadyRef.current();
       if (isProgramRunningRef.current) {
         const label = programPromptRef.current ?? promptRef.current;
         submitProgramInputRef.current(line, label);
       } else {
         submitInputRef.current(line, promptRef.current);
       }
-      // TODO(8.4): resolve on ready, not just after submit. For now the
-      // submit path returns immediately and "ready" is treated as the
-      // next tick.
-      return { status: 'ready' };
+      // Race ready vs abort. Abort takes precedence — but at this point
+      // the line has already been submitted, so an "abort" after Enter
+      // doesn't un-submit. It only short-circuits waiting for ready.
+      const abortedBeforeReady = await new Promise<boolean>((resolve) => {
+        const onAbort = () => { signal.removeEventListener('abort', onAbort); resolve(true); };
+        if (signal.aborted) return resolve(true);
+        signal.addEventListener('abort', onAbort, { once: true });
+        ready.then(() => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(false);
+        });
+      });
+      return abortedBeforeReady ? { status: 'aborted' } : { status: 'ready' };
     } finally {
       external.removeEventListener('abort', onExternalAbort);
       if (runAbortRef.current === ac) runAbortRef.current = null;
@@ -127,6 +148,10 @@ export const useProgrammaticRun = ({
     reg.set(tabId, controller);
     return () => {
       if (reg.get(tabId) === controller) reg.delete(tabId);
+      // Tab close or Terminal unmount while a run is in flight: resolve
+      // the still-pending enterLine as aborted by tripping its signal.
+      runAbortRef.current?.abort();
+      runAbortRef.current = null;
     };
   }, [tabId, paneControllers, enterLine]);
 

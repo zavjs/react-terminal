@@ -93,6 +93,21 @@ export const useTerminal = ({
   const promptResolverRef = useRef<((value: string) => void) | null>(null);
   const inputQueueRef = useRef<string[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
+  // One-shot "pane is ready" waiters. Used by `run()` to resolve the moment
+  // the next line can be entered — either the shell prompt is back, a
+  // launched program is waiting at `ctx.prompt()`, that program exits, or
+  // the submitted line was handed to a running program.
+  const readyWaitersRef = useRef<Set<() => void>>(new Set());
+  const resolveReady = useCallback(() => {
+    const waiters = readyWaitersRef.current;
+    if (!waiters.size) return;
+    const fns = Array.from(waiters);
+    waiters.clear();
+    fns.forEach(fn => fn());
+  }, []);
+  const waitForNextReady = useCallback((): Promise<void> =>
+    new Promise<void>((resolve) => { readyWaitersRef.current.add(resolve); }),
+  []);
   const programHistoryRef = useRef<string[]>([]);
   const programHistoryIndexRef = useRef(-1);
   const programCompleterRef = useRef<((input: string) => string[]) | null>(null);
@@ -192,6 +207,7 @@ export const useTerminal = ({
       setInterruptHandler: (handler) => { interruptHandlerRef.current = handler; },
       setTabTitle: (title) => onTitleChangeRef.current?.(title),
       requestExit: () => onExitRef.current?.(),
+      onPromptCalled: resolveReady,
     });
 
     program.run(ctx)
@@ -222,8 +238,11 @@ export const useTerminal = ({
           appendLog('[Process completed]', 'output');
           setInputLocked(true);
         }
+        // Program exited: any `run()` still waiting for ready after a
+        // command that launched this program can resolve now.
+        resolveReady();
       });
-  }, [appendLog, writeOutput, closeOpenLine, bus]);
+  }, [appendLog, writeOutput, closeOpenLine, bus, resolveReady]);
 
   const execute = useCallback((raw: string) => {
     const { command, result, newTree, outputRedirected, redirectError } =
@@ -248,8 +267,14 @@ export const useTerminal = ({
 
     if (result.program) {
       launchProgram(result.program, argv);
+      // Readiness is published by `launchProgram` (first prompt or exit).
+      // Leave the ready waiters pending so they see the right signal.
+    } else {
+      // No program launched: the shell prompt is already back. Any `run()`
+      // call that registered a ready waiter before submit resolves here.
+      resolveReady();
     }
-  }, [tree, cwd, allCommands, appendLog, onCommand, setTree, launchProgram, bus]);
+  }, [tree, cwd, allCommands, appendLog, onCommand, setTree, launchProgram, bus, resolveReady]);
 
   const submitInput = useCallback((value: string, currentPrompt: string) => {
     closeOpenLine();
@@ -273,7 +298,10 @@ export const useTerminal = ({
     } else {
       inputQueueRef.current.push(value);
     }
-  }, [closeOpenLine]);
+    // The line has been handed off (direct prompt resolution or typeahead).
+    // From `run()`'s perspective the pane is ready for the next line now.
+    resolveReady();
+  }, [closeOpenLine, resolveReady]);
 
   const navigateProgramHistory = useCallback((dir: 'up' | 'down'): string | null => {
     const h = programHistoryRef.current;
@@ -337,6 +365,7 @@ export const useTerminal = ({
     inputLocked,
     line,
     setLine,
+    waitForNextReady,
     submitInput,
     submitProgramInput,
     abortProgram,

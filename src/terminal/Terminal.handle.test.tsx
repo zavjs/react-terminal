@@ -478,6 +478,97 @@ describe('TerminalHandle: run', () => {
     await act(async () => { result = await p!; });
     expect(result).toEqual({ status: 'aborted' });
   });
+
+  it('ready: shell command with no program resolves after the prompt is back', async () => {
+    const ref = createRef<TerminalHandle>();
+    render(<Terminal ref={ref} />);
+    await flush();
+    const result = await act(async () => ref.current!.run(DEFAULT_KEY, 'pwd'));
+    expect(result).toEqual({ status: 'ready' });
+  });
+
+  it('ready: a prompting program means the pane is ready for the next line', async () => {
+    let promptReached = false;
+    const asker: Program = {
+      name: 'ask',
+      async run(ctx) {
+        promptReached = true;
+        await ctx.prompt();
+        // Park here so the program doesn't exit before we assert.
+        await new Promise(() => {});
+      },
+    };
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        tabs={[{ label: 'A', key: 'a', program: asker }]}
+      />
+    );
+    await flush();
+    expect(promptReached).toBe(true);
+    const result = await act(async () => ref.current!.run('a', 'hello'));
+    expect(result).toEqual({ status: 'ready' });
+  });
+
+  it('ready: typeahead to a busy program is also treated as ready', async () => {
+    const received: string[] = [];
+    const prog: Program = {
+      name: 'collect',
+      async run(ctx) {
+        // Busy-wait for a tick before asking for input so the first call
+        // reaches us as typeahead instead of a live prompt.
+        await new Promise(r => setTimeout(r, 30));
+        while (!ctx.signal.aborted) {
+          const v = await ctx.prompt();
+          received.push(v);
+        }
+      },
+    };
+    const ref = createRef<TerminalHandle>();
+    render(<Terminal ref={ref} tabs={[{ label: 'A', key: 'a', program: prog }]} />);
+    await flush();
+    // Fire while the program hasn't yet called prompt() — the line should
+    // queue and run() should still resolve ready right away.
+    const result = await act(async () => ref.current!.run('a', 'queued'));
+    expect(result).toEqual({ status: 'ready' });
+    await act(async () => { await new Promise(r => setTimeout(r, 50)); });
+    expect(received).toEqual(['queued']);
+  });
+
+  it('aborted: the Terminal unmounting mid-run resolves the pending run', async () => {
+    const ref = createRef<TerminalHandle>();
+    const { unmount } = render(<Terminal ref={ref} />);
+    await flush();
+    let p: Promise<unknown>;
+    act(() => { p = ref.current!.run(DEFAULT_KEY, 'ls', { typed: { delay: 50 } }); });
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    unmount();
+    let result;
+    await act(async () => { result = await p!; });
+    expect(result).toEqual({ status: 'aborted' });
+  });
+
+  it('aborted: closing the target tab mid-run resolves aborted', async () => {
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        tabs={[
+          { label: 'A', key: 'alpha' },
+          { label: 'B', key: 'bravo' },
+        ]}
+      />
+    );
+    await flush();
+    let p: Promise<unknown>;
+    act(() => { p = ref.current!.run('bravo', 'ls', { typed: { delay: 50 } }); });
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    act(() => { ref.current!.closeTab('bravo'); });
+    let result;
+    await act(async () => { result = await p!; });
+    expect(result).toEqual({ status: 'aborted' });
+  });
 });
 
 describe('TerminalHandle: no remount through layout commands', () => {
