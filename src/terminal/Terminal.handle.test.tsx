@@ -5,7 +5,7 @@ import { render, act, fireEvent } from '@testing-library/react';
 import Terminal, { createBus } from './index';
 import type { TerminalHandle } from './types';
 import type { TerminalLayout } from './hooks/layoutSnapshot';
-import type { Program, ShellCommandEvent } from './types';
+import type { Command, Program, ShellCommandEvent } from './types';
 
 const flush = (ms = 20) =>
   act(async () => { await new Promise(r => setTimeout(r, ms)); });
@@ -613,6 +613,63 @@ describe('TerminalHandle: run', () => {
     expect(promptReached).toBe(true);
     const result = await act(async () => ref.current!.run('a', 'hello'));
     expect(result).toEqual({ status: 'ready' });
+  });
+
+  it('ready: resolves when a launched program exits without prompting', async () => {
+    // A tab whose `program` runs to completion locks the pane via the
+    // first-program exit policy. The `run()` here won't type — it will be
+    // refused — but the setup lets us drive a different scenario below.
+    // Instead, exercise the exit-as-ready path through the shell: register
+    // a custom command that returns a program which exits immediately.
+    const quick: Command = {
+      name: 'quick',
+      description: 'quick: exits immediately',
+      execute: () => ({
+        program: {
+          name: 'quick',
+          async run() { /* resolve immediately */ },
+        },
+      }),
+    };
+    const ref = createRef<TerminalHandle>();
+    render(<Terminal ref={ref} commands={[quick]} />);
+    await flush();
+    const result = await act(async () => ref.current!.run(DEFAULT_KEY, 'quick'));
+    expect(result).toEqual({ status: 'ready' });
+  });
+
+  it('focus brings a hidden tab forward even in narrow mode', async () => {
+    const received: string[] = [];
+    const prog: Program = {
+      name: 'listen',
+      async run(ctx) {
+        while (!ctx.signal.aborted) {
+          const v = await ctx.prompt();
+          received.push(v);
+        }
+      },
+    };
+    const ref = createRef<TerminalHandle>();
+    const { container } = render(
+      <Terminal
+        ref={ref}
+        tabs={[
+          { label: 'A', key: 'alpha' },
+          { label: 'B', key: 'bravo', program: prog },
+        ]}
+      />
+    );
+    await flush();
+    // Force narrow by shrinking the wrapper below the breakpoint so the
+    // narrow collapse hides the inactive pane.
+    const wrapper = container.firstElementChild as HTMLElement;
+    Object.defineProperty(wrapper, 'clientWidth', { configurable: true, value: 300 });
+    wrapper.dispatchEvent(new Event('resize'));
+    await flush();
+    // Alpha is active. run('bravo') must bring bravo forward and still submit.
+    await act(async () => { await ref.current!.run('bravo', 'hi'); });
+    expect(received).toEqual(['hi']);
+    expect(ref.current!.getLayout().activeTab).toBe('bravo');
   });
 
   it('ready: typeahead to a busy program is also treated as ready', async () => {
