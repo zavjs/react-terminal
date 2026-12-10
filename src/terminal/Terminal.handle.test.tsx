@@ -505,6 +505,7 @@ describe('TerminalHandle: run', () => {
             r.current.run(DEFAULT_KEY, 'mkdir b'),
           ]);
         })();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       }, []);
       return <Terminal ref={r} tree={tree} onTreeChange={setTree} />;
     };

@@ -103,10 +103,8 @@ export const useTerminal = ({
   const promptResolverRef = useRef<((value: string) => void) | null>(null);
   const inputQueueRef = useRef<string[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
-  // One-shot "pane is ready" waiters. Used by `run()` to resolve the moment
-  // the next line can be entered — either the shell prompt is back, a
-  // launched program is waiting at `ctx.prompt()`, that program exits, or
-  // the submitted line was handed to a running program.
+  // One-shot "pane is ready" waiters. Resolves `true` when a ready event
+  // fires, or `false` when the caller's signal aborts first.
   const readyWaitersRef = useRef<Set<() => void>>(new Set());
   const resolveReady = useCallback(() => {
     const waiters = readyWaitersRef.current;
@@ -115,8 +113,17 @@ export const useTerminal = ({
     waiters.clear();
     fns.forEach(fn => fn());
   }, []);
-  const waitForNextReady = useCallback((): Promise<void> =>
-    new Promise<void>((resolve) => { readyWaitersRef.current.add(resolve); }),
+  const waitForNextReady = useCallback((signal: AbortSignal): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      const done = (ok: boolean) => {
+        readyWaitersRef.current.delete(onReady);
+        resolve(ok);
+      };
+      const onReady = () => done(true);
+      readyWaitersRef.current.add(onReady);
+      if (signal.aborted) return done(false);
+      signal.addEventListener('abort', () => done(false), { once: true });
+    }),
   []);
   const programHistoryRef = useRef<string[]>([]);
   const programHistoryIndexRef = useRef(-1);

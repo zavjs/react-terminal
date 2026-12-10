@@ -187,70 +187,43 @@ export type TerminalProps = {
 };
 
 export type RunOptions = {
-  /** Replay as if typed: `true` → 40ms per character, `{ delay }` → that
-   *  per-character delay in ms. Omitted (or `false`) submits instantly. */
+  /** `true` → 40ms per character; `{ delay }` → custom per-char delay.
+   *  Omitted (or `false`) submits instantly. */
   typed?: boolean | { delay: number };
-  /** Bring the target tab forward before running, as `focusTab(key)` would.
-   *  Default `true`, so the replay is visible — including on narrow (phone)
-   *  layouts where only the active pane is shown. Pass `false` to run in
-   *  the background; output marks the tab unread as usual. */
+  /** Bring the target tab forward before running. Default `true`. */
   focus?: boolean;
-  /** Aborts the run before Enter has been pressed. Once the line has been
-   *  submitted, cancellation goes through the owning program's own channels
-   *  (Ctrl-C, exit, …). */
+  /** Abort the run before Enter. See README for post-Enter behavior. */
   signal?: AbortSignal;
 };
 
 /** Reason a `run()` was refused before anything was typed. */
 export type RunRefusedReason = 'unknown-tab' | 'locked' | 'multiline';
 
-/** Outcome of a `run()` call. `ready` means the pane is ready to accept the
- *  next line (the shell prompt is back, a program launched by the command
- *  is waiting at `ctx.prompt()`, that program has exited, or the line was
- *  handed to a running program / queued as typeahead). `refused` means the
- *  run never typed anything, with `reason` telling you why. `aborted` means
- *  the run was cancelled before the tab was ready — a keydown or pointer-down
- *  inside the pane, the external signal, a tab close or a Terminal unmount
- *  broke the wait. If the abort fires before Enter, the already-typed
- *  characters stay on the edit line for the visitor to finish; if it fires
- *  after Enter (mid-command), the line is already submitted — the status
- *  only reflects that the host stopped waiting, not that the submit was
- *  undone. */
+/** Outcome of a `run()` call. `ready` means the pane can accept the next
+ *  line, `refused` means nothing was typed, `aborted` means the host
+ *  stopped waiting. See README for the full semantics. */
 export type RunResult =
   | { status: 'ready' }
   | { status: 'refused'; reason: RunRefusedReason }
   | { status: 'aborted' };
 
-/** Imperative command handle for the layout. Every layout command returns
- *  `true` when it changed the layout and `false` when it was a no-op. With
- *  `tabs={false}` every layout command returns `false`. Commands never throw. */
+/** Imperative handle on the terminal. Layout commands return `true` on
+ *  change and `false` on a no-op; `tabs={false}` makes layout commands
+ *  no-ops. Commands never throw. */
 export type TerminalHandle = {
-  /** The current snapshot — the same object the last `onLayoutChange` call
-   *  received. Reflects state at the last commit, not pending changes. */
+  /** Current frozen layout snapshot (matches the last `onLayoutChange`). */
   getLayout(): TerminalLayout;
   focusTab(key: string): boolean;
-  /** Opens a new tab (optionally running `program`) and focuses it. Pass a
-   *  `key` to assign a specific public key; if that key has already been
-   *  issued in this session (live or closed), a dev-mode warning fires
-   *  and a generated key is used instead — keys are never reused.
-   *  Returns the key actually assigned, or `''` when tabs are disabled. */
+  /** Open and focus a new tab. `key` assigns a specific public key; a key
+   *  already issued in this session (live or closed) is ignored with a
+   *  dev-mode warning. Returns the actual key, or `''` if tabs are off. */
   newTab(options?: { label?: string; program?: Program; key?: string }): string;
   closeTab(key: string): boolean;
   split(direction: 'row' | 'column', options?: { with?: string }): boolean;
   swap(): boolean;
   unsplit(): boolean;
   setRatio(ratio: number): boolean;
-  /** Type a line into the target tab's input and submit it, as if the visitor
-   *  had done so. Equivalent in spirit to `tmux send-keys`: a Ctrl-U worth of
-   *  clear, then the text, then Enter.
-   *
-   *  `key` is the public tab key, like `focusTab(key)`. With `tabs={false}`,
-   *  the single pane's key is whatever `getLayout().tabs[0].key` returns.
-   *
-   *  Resolves `{ status: 'ready' }` at the first of: the command finished
-   *  and launched no program (prompt is back), a program it launched calls
-   *  `ctx.prompt()`, that program exits, the line is handed to a running
-   *  program's prompt, or it is queued as typeahead. The promise never
-   *  rejects — use `RunResult` to distinguish success, refusal and abort. */
+  /** Type a line into the target tab and submit it, like `tmux send-keys`.
+   *  Never rejects; inspect `RunResult` for success/refusal/abort. */
   run(key: string, line: string, options?: RunOptions): Promise<RunResult>;
 };

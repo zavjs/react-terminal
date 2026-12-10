@@ -8,6 +8,12 @@ import type { RunResult, TerminalHandle, TerminalLayout } from '../types';
 
 const DEFAULT_TYPED_DELAY_MS = 40;
 
+const toDelay = (typed: boolean | { delay: number } | undefined): number => {
+  if (typed === true) return DEFAULT_TYPED_DELAY_MS;
+  if (typed && typeof typed === 'object') return Math.max(0, typed.delay);
+  return 0;
+};
+
 type HandleDeps = {
   stateRef: MutableRefObject<LayoutState>;
   snapshotRef: MutableRefObject<TerminalLayout>;
@@ -128,62 +134,37 @@ export const createTerminalHandle = ({
     setRatio: (ratio) => hasTabsRef.current && dispatch({ type: 'setRatio', ratio }),
 
     run: (key, line, options = {}) => {
-      // Reject multi-line input up front so the caller gets a clear reason
-      // instead of a half-typed replay. Fast-fails without touching the queue.
       if (/[\r\n]/.test(line)) {
         return Promise.resolve<RunResult>({ status: 'refused', reason: 'multiline' });
       }
 
-      // Chain this call onto any existing queue for the same key. Resolution
-      // of the previous entry is enough — a cancelled run still releases
-      // the next one.
+      // Chain on the queue for this key so successive runs on the same tab
+      // land in order. Resolution (not success) releases the next entry —
+      // a cancelled run still lets the queued one start.
       const prev = runQueues.get(key) ?? Promise.resolve();
       const next = prev.then(async (): Promise<RunResult> => {
-        // Resolve the target *now*, inside the queue, so a tab that was
-        // live at call time but closed while waiting fails with the right
-        // reason instead of stale data.
+        // Resolve late, inside the queue, so a tab that closed while
+        // queued fails with the right reason instead of stale data.
         const match = stateRef.current.tabList.find(t => t.key === key);
         const targetId = match ? match.id : null;
         if (!targetId) return { status: 'refused', reason: 'unknown-tab' };
-        // `newTab`'s `flushSync` + the pane's `useLayoutEffect` guarantee
-        // the controller is registered before `newTab` returns, so by the
-        // time this runs for any live tab the lookup succeeds.
         const ctrl = paneControllers.current.get(targetId);
         if (!ctrl) return { status: 'refused', reason: 'unknown-tab' };
 
         if (options.focus !== false && hasTabsRef.current) {
           dispatch({ type: 'activate', id: targetId });
         }
-        // Re-check the tab still exists after the focus dispatch; a
-        // reducer rejection (unknown id) would have made the controller
-        // reference stale.
-        const stillLive = stateRef.current.tabList.some(t => t.id === targetId);
-        if (!stillLive) return { status: 'refused', reason: 'unknown-tab' };
-
-        const delay = options.typed === true
-          ? DEFAULT_TYPED_DELAY_MS
-          : options.typed && typeof options.typed === 'object'
-            ? Math.max(0, options.typed.delay)
-            : 0;
-
-        const ac = new AbortController();
-        const external = options.signal;
-        const forwardAbort = () => ac.abort();
-        if (external) {
-          if (external.aborted) ac.abort();
-          else external.addEventListener('abort', forwardAbort, { once: true });
+        if (!stateRef.current.tabList.some(t => t.id === targetId)) {
+          return { status: 'refused', reason: 'unknown-tab' };
         }
 
-        try {
-          return await ctrl.enterLine(line, { delay, signal: ac.signal });
-        } finally {
-          if (external) external.removeEventListener('abort', forwardAbort);
-        }
+        // Pass the caller's signal straight through; the pane combines it
+        // with its own abort via `AbortSignal.any`.
+        const signal = options.signal ?? new AbortController().signal;
+        return ctrl.enterLine(line, { delay: toDelay(options.typed), signal });
       });
 
       runQueues.set(key, next);
-      // Clean up the slot when this entry resolves, but only if a newer
-      // entry hasn't already taken it over.
       next.finally(() => {
         if (runQueues.get(key) === next) runQueues.delete(key);
       });
