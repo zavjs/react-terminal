@@ -6,8 +6,9 @@ import type { PaneController, PaneControllerRegistry } from './paneControllers';
 type Args = {
   tabId?: string;
   paneControllers?: MutableRefObject<PaneControllerRegistry>;
-  /** Write a string into the shell input (contenteditable), caret at end. */
-  setInputValue: (text: string) => void;
+  /** Write a string into the edit buffer. The pane renders it and keeps the
+   *  caret at the end — this hook never touches the DOM directly. */
+  setLine: (text: string) => void;
   submitInput: (value: string, prompt: string) => void;
   submitProgramInput: (value: string, prompt: string) => void;
   prompt: string;
@@ -32,7 +33,7 @@ type UseProgrammaticRunReturn = {
 export const useProgrammaticRun = ({
   tabId,
   paneControllers,
-  setInputValue,
+  setLine,
   submitInput,
   submitProgramInput,
   prompt,
@@ -78,12 +79,12 @@ export const useProgrammaticRun = ({
       if (typed > 0) {
         for (let i = 1; i <= command.length; i++) {
           if (signal.aborted) return;
-          setInputValue(command.slice(0, i));
+          setLine(command.slice(0, i));
           await abortableDelay(typed, signal);
         }
       }
       if (signal.aborted) return;
-      setInputValue('');
+      setLine('');
       if (isProgramRunningRef.current) {
         const label = programPromptRef.current ?? promptRef.current;
         submitProgramInputRef.current(command, label);
@@ -93,7 +94,7 @@ export const useProgrammaticRun = ({
     } finally {
       if (runAbortRef.current === ac) runAbortRef.current = null;
     }
-  }, [setInputValue]);
+  }, [setLine]);
 
   useEffect(() => {
     if (!tabId || !paneControllers) return;

@@ -77,6 +77,11 @@ export const useTerminal = ({
   });
   const [openLine, setOpenLine] = useState<LineState | null>(null);
   const openLineRef = useRef<LineState | null>(null);
+  // The line discipline's edit buffer. React is the source of truth; the
+  // contenteditable element is synced to this value via a layout effect in
+  // the pane. Enter, Tab completion, history and `run()` all read and write
+  // this state, never `textContent`.
+  const [line, setLine] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [isProgramRunning, setIsProgramRunning] = useState(false);
@@ -330,6 +335,8 @@ export const useTerminal = ({
     prompt,
     programPrompt,
     inputLocked,
+    line,
+    setLine,
     submitInput,
     submitProgramInput,
     abortProgram,

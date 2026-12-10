@@ -66,6 +66,7 @@ describe('login banner (motd)', () => {
     const editable = container.querySelector('[contenteditable="true"]') as HTMLElement;
     expect(editable).not.toBeNull();
     editable.textContent = 'clear';
+    fireEvent.input(editable);
     fireEvent.keyDown(editable, { key: 'Enter' });
     await flush();
 
