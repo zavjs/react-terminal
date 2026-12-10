@@ -710,6 +710,52 @@ describe('TerminalHandle: run', () => {
     expect(result).toEqual({ status: 'aborted' });
   });
 
+  it('run() against a newly-created tab in the same task waits for the pane to register', async () => {
+    const ref = createRef<TerminalHandle>();
+    const seen: string[] = [];
+    render(
+      <Terminal
+        ref={ref}
+        tabs={[{ label: 'A', key: 'alpha' }]}
+        onCommand={(cmd) => seen.push(cmd)}
+      />
+    );
+    await flush();
+    let key = '';
+    let result: unknown;
+    // No `await flush()` between newTab and run — the pane's registration
+    // effect hasn't fired yet when run() is called.
+    await act(async () => {
+      key = ref.current!.newTab({ key: 'scratch' });
+      result = await ref.current!.run(key, 'pwd');
+    });
+    expect(result).toEqual({ status: 'ready' });
+    expect(seen).toEqual(['pwd']);
+  });
+
+  it('a blank shell line is a no-op (matches visitor Enter behavior)', async () => {
+    const seen: string[] = [];
+    const bus = createBus<{ 'shell:command': ShellCommandEvent }>();
+    const events: ShellCommandEvent[] = [];
+    bus.on('shell:command', (ev) => { if (ev) events.push(ev); });
+    const ref = createRef<TerminalHandle>();
+    render(<Terminal ref={ref} bus={bus} onCommand={(cmd) => seen.push(cmd)} />);
+    await flush();
+    const result = await act(async () => ref.current!.run(DEFAULT_KEY, '   '));
+    expect(result).toEqual({ status: 'ready' });
+    // No command dispatched, no bus event fired.
+    expect(seen).toEqual([]);
+    expect(events).toEqual([]);
+  });
+
+  it('a throwing onCommand still fulfills run() as ready (never rejects)', async () => {
+    const ref = createRef<TerminalHandle>();
+    render(<Terminal ref={ref} onCommand={() => { throw new Error('host bug'); }} />);
+    await flush();
+    const result = await act(async () => ref.current!.run(DEFAULT_KEY, 'pwd'));
+    expect(result).toEqual({ status: 'ready' });
+  });
+
   it('aborted: closing the target tab mid-run resolves aborted', async () => {
     const ref = createRef<TerminalHandle>();
     render(

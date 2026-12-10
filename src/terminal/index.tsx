@@ -5,7 +5,7 @@ import { resolveTabStyle } from './tabStyle';
 import { useBackgroundServices } from './hooks/useBackgroundServices';
 import { useTabs } from './hooks/useTabs';
 import { useLayoutApi } from './hooks/useLayoutApi';
-import type { PaneControllerRegistry } from './hooks/paneControllers';
+import { createPaneControllerRegistry, type PaneControllerRegistry } from './hooks/paneControllers';
 import { SettingsModal } from './components/SettingsModal';
 import { WindowChrome } from './components/WindowChrome/WindowChrome';
 import { createBus } from './utils/bus';
@@ -35,7 +35,7 @@ const Terminal = forwardRef<TerminalHandle, TerminalProps>((props, ref) => {
   sharedTreeRef.current = sharedTree;
 
   const registry = useRef(new Map<string, AbortController>());
-  const paneControllers = useRef<PaneControllerRegistry>(new Map());
+  const paneControllers = useRef<PaneControllerRegistry>(createPaneControllerRegistry());
   const teardownTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const tabContentRef = useRef<HTMLDivElement>(null);

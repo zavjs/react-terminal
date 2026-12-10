@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import { abortableDelay } from '../utils/abortableDelay';
 import type { PaneController, PaneControllerRegistry } from './paneControllers';
@@ -112,15 +112,31 @@ export const useProgrammaticRun = ({
       }
       if (signal.aborted) return { status: 'aborted' };
       setLine('');
+      // Program stdin accepts blank lines as valid input; the shell
+      // mirrors a visitor's Enter on an empty prompt, which is a no-op.
+      // Returning ready ourselves also avoids a stray ready-waiter that
+      // would otherwise persist until the next real submission.
+      if (!isProgramRunningRef.current && line.trim() === '') {
+        return { status: 'ready' };
+      }
       // Register the ready waiter *before* submit so a synchronous
-      // resolve-ready inside the submit path (empty command, or a program
-      // that calls `ctx.prompt()` on the same tick) still notifies us.
+      // resolve-ready inside the submit path (completed shell command,
+      // or a program that calls `ctx.prompt()` on the same tick) still
+      // notifies us.
       const ready = waitForNextReadyRef.current();
-      if (isProgramRunningRef.current) {
-        const label = programPromptRef.current ?? promptRef.current;
-        submitProgramInputRef.current(line, label);
-      } else {
-        submitInputRef.current(line, promptRef.current);
+      try {
+        if (isProgramRunningRef.current) {
+          const label = programPromptRef.current ?? promptRef.current;
+          submitProgramInputRef.current(line, label);
+        } else {
+          submitInputRef.current(line, promptRef.current);
+        }
+      } catch {
+        // `onCommand` or any other downstream listener may throw. `run()`
+        // is documented to never reject, so swallow and still report the
+        // submission as having happened — the side effects already
+        // landed.
+        return { status: 'ready' };
       }
       // Race ready vs abort. Abort takes precedence — but at this point
       // the line has already been submitted, so an "abort" after Enter
@@ -141,13 +157,17 @@ export const useProgrammaticRun = ({
     }
   }, [setLine]);
 
-  useEffect(() => {
+  // Layout effect, not effect: it fires synchronously during React's
+  // commit phase. Paired with the handle's `flushSync` inside `newTab`,
+  // this makes a `run()` call in the same event-loop task find the
+  // freshly-mounted pane's controller — no polling, no race.
+  useLayoutEffect(() => {
     if (!tabId || !paneControllers) return;
     const controller: PaneController = { enterLine };
     const reg = paneControllers.current;
     reg.set(tabId, controller);
     return () => {
-      if (reg.get(tabId) === controller) reg.delete(tabId);
+      reg.delete(tabId, controller);
       // Tab close or Terminal unmount while a run is in flight: resolve
       // the still-pending enterLine as aborted by tripping its signal.
       runAbortRef.current?.abort();
