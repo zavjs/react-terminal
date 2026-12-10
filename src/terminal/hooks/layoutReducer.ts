@@ -2,6 +2,7 @@ import type { Tab, Split } from '../split/types';
 import { SPLIT_RATIO_MIN, SPLIT_RATIO_MAX } from '../split/constants';
 import type { DropAction } from '../split/dropAction';
 import type { Program } from '../types';
+import { nextGeneratedKey } from './tabKeys';
 export type LayoutState = {
   tabList: Tab[];
   activeId: string;
@@ -108,13 +109,22 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
     case 'addTab': {
       const label = action.label ?? `Terminal ${state.tabCounter}`;
       // Explicit key only wins when it has never been issued in this
-      // session. Otherwise fall back to the generated counter so a reused
-      // name cannot confuse `run()` or focusTab.
+      // session. Otherwise fall back to the generated counter.
+      // `nextGeneratedKey` skips past any explicit key (live or closed)
+      // that would collide, so `newTab({ key: 'tab-5' })` can never be
+      // echoed by a later auto-generated `tab-5`.
       const explicit = action.key;
       const useExplicit = explicit !== undefined && !state.issuedKeys.has(explicit);
-      const key = useExplicit
-        ? (explicit as string)
-        : `tab-${state.keyCounter}`;
+      let key: string;
+      let nextCounter: number;
+      if (useExplicit) {
+        key = explicit as string;
+        nextCounter = state.keyCounter;
+      } else {
+        const generated = nextGeneratedKey(state.issuedKeys, state.keyCounter);
+        key = generated.key;
+        nextCounter = generated.nextCounter;
+      }
       // When a split is open, a plain focus change would leave the new tab
       // hidden. Replace the slot that currently holds activeId so the new tab
       // actually renders, the same rule `activate` uses for hidden targets.
@@ -132,8 +142,7 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
         activeId: action.id,
         split: nextSplit,
         tabCounter: state.tabCounter + 1,
-        // Only burn a counter slot when we actually generated the key.
-        keyCounter: useExplicit ? state.keyCounter : state.keyCounter + 1,
+        keyCounter: nextCounter,
         issuedKeys: nextIssued,
       };
     }

@@ -120,6 +120,32 @@ describe('addTab and rename', () => {
     expect(keys).not.toContain('tab-3');
   });
 
+  it('addTab skips a generated key that would collide with a pre-issued explicit one', () => {
+    // Host asked for `tab-5` via newTab earlier. The counter is still at 3,
+    // so the next auto-generated key would be `tab-3` — fine — but the one
+    // after that could hit `tab-5`. nextGeneratedKey must step past it.
+    let s: LayoutState = {
+      tabList: [tab('a', { key: 'tab-0' })],
+      activeId: 'a',
+      split: null,
+      tabCounter: 2,
+      keyCounter: 1,
+      issuedKeys: new Set(['tab-0', 'tab-5']),
+      narrow: false,
+    };
+    s = layoutReducer(s, { type: 'addTab', id: 'b' });
+    expect(s.tabList[1].key).toBe('tab-1');
+    s = layoutReducer(s, { type: 'addTab', id: 'c' });
+    expect(s.tabList[2].key).toBe('tab-2');
+    s = layoutReducer(s, { type: 'addTab', id: 'd' });
+    expect(s.tabList[3].key).toBe('tab-3');
+    s = layoutReducer(s, { type: 'addTab', id: 'e' });
+    expect(s.tabList[4].key).toBe('tab-4');
+    // Next generated would be tab-5 but that's already in `issuedKeys`.
+    s = layoutReducer(s, { type: 'addTab', id: 'f' });
+    expect(s.tabList[5].key).toBe('tab-6');
+  });
+
   it('addTab does not reuse a seeded numeric key even after its tab is closed', () => {
     // Seed holds an explicit `tab-2`; the counter is pre-advanced past it so
     // closing that tab cannot free tab-2 for reuse.

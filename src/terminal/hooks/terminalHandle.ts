@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { nanoid } from 'nanoid';
 import { layoutReducer, type LayoutAction, type LayoutState } from './layoutReducer';
 import type { PaneController, PaneControllerRegistry } from './paneControllers';
+import { isDev } from '../utils/isDev';
 import type { RunResult, TerminalHandle, TerminalLayout } from '../types';
 
 const DEFAULT_TYPED_DELAY_MS = 40;
@@ -69,7 +70,7 @@ export const createTerminalHandle = ({
       if (
         requested !== undefined &&
         current.issuedKeys.has(requested) &&
-        import.meta.env?.DEV
+        isDev
       ) {
         console.warn(
           `[react-terminal] newTab: key "${requested}" was already issued in this session; generating a fresh key instead. Keys are never reused.`,
