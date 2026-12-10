@@ -209,8 +209,13 @@ export type RunRefusedReason = 'unknown-tab' | 'locked' | 'multiline';
  *  is waiting at `ctx.prompt()`, that program has exited, or the line was
  *  handed to a running program / queued as typeahead). `refused` means the
  *  run never typed anything, with `reason` telling you why. `aborted` means
- *  the run was cancelled before Enter — any characters typed so far are
- *  still on the edit line for the visitor to finish. */
+ *  the run was cancelled before the tab was ready — a keydown or pointer-down
+ *  inside the pane, the external signal, a tab close or a Terminal unmount
+ *  broke the wait. If the abort fires before Enter, the already-typed
+ *  characters stay on the edit line for the visitor to finish; if it fires
+ *  after Enter (mid-command), the line is already submitted — the status
+ *  only reflects that the host stopped waiting, not that the submit was
+ *  undone. */
 export type RunResult =
   | { status: 'ready' }
   | { status: 'refused'; reason: RunRefusedReason }

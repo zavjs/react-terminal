@@ -410,6 +410,37 @@ describe('TerminalHandle: run', () => {
     expect(ref.current!.getLayout().activeTab).toBe('bravo');
   });
 
+  it('focus: false never shifts browser focus to the target pane', async () => {
+    const received: string[] = [];
+    const prog: Program = {
+      name: 'listen',
+      async run(ctx) {
+        while (!ctx.signal.aborted) {
+          const v = await ctx.prompt();
+          received.push(v);
+        }
+      },
+    };
+    const ref = createRef<TerminalHandle>();
+    const { container } = render(
+      <Terminal
+        ref={ref}
+        tabs={[
+          { label: 'A', key: 'alpha' },
+          { label: 'B', key: 'bravo', program: prog },
+        ]}
+      />
+    );
+    await flush();
+    // Focus alpha's input explicitly, then check it doesn't move.
+    const inputs = container.querySelectorAll<HTMLElement>('[contenteditable]');
+    const alphaInput = inputs[0];
+    alphaInput.focus();
+    await act(async () => { await ref.current!.run('bravo', 'hi', { focus: false, typed: { delay: 10 } }); });
+    expect(received).toEqual(['hi']);
+    expect(document.activeElement).toBe(alphaInput);
+  });
+
   it('focus: false keeps the originally active tab, but still runs', async () => {
     const received: string[] = [];
     const prog: Program = {

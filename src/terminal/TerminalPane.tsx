@@ -56,7 +56,12 @@ export const TerminalPane = (props: TerminalPaneProps) => {
     if (!el) return;
     if (el.textContent !== line) {
       el.textContent = line;
-      placeCaretAtEnd(el);
+      // Only move the caret when this pane already owns focus. Placing a
+      // selection inside a background contenteditable can pull focus in
+      // some browsers, which would then activate the wrong tab through
+      // `onFocusCapture` — defeating a `run()` with `focus: false`, and
+      // stealing any selection the visitor had made in another pane.
+      if (document.activeElement === el) placeCaretAtEnd(el);
     }
   }, [line]);
 
