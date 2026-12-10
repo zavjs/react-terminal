@@ -224,9 +224,12 @@ export type TerminalHandle = {
    *  received. Reflects state at the last commit, not pending changes. */
   getLayout(): TerminalLayout;
   focusTab(key: string): boolean;
-  /** Opens a new tab (optionally running `program`) and focuses it.
-   *  Returns the new tab's key, or `''` when tabs are disabled. */
-  newTab(options?: { label?: string; program?: Program }): string;
+  /** Opens a new tab (optionally running `program`) and focuses it. Pass a
+   *  `key` to assign a specific public key; if that key has already been
+   *  issued in this session (live or closed), a dev-mode warning fires
+   *  and a generated key is used instead — keys are never reused.
+   *  Returns the key actually assigned, or `''` when tabs are disabled. */
+  newTab(options?: { label?: string; program?: Program; key?: string }): string;
   closeTab(key: string): boolean;
   split(direction: 'row' | 'column', options?: { with?: string }): boolean;
   swap(): boolean;

@@ -61,11 +61,25 @@ export const createTerminalHandle = ({
       if (!hasTabsRef.current) return '';
       const id = nanoid();
       const current = stateRef.current;
+      const requested = options?.key;
+      // In development, warn the host when their explicit key clashes with
+      // one that was already issued (live or closed). Production stays quiet
+      // — the reducer still generates a fresh key so the call succeeds.
+      if (
+        requested !== undefined &&
+        current.issuedKeys.has(requested) &&
+        import.meta.env?.DEV
+      ) {
+        console.warn(
+          `[react-terminal] newTab: key "${requested}" was already issued in this session; generating a fresh key instead. Keys are never reused.`,
+        );
+      }
       const action: LayoutAction = {
         type: 'addTab',
         id,
         label: options?.label,
         program: options?.program,
+        key: requested,
       };
       const next = layoutReducer(current, action);
       if (next === current) return '';

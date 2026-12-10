@@ -11,6 +11,7 @@ const baseState = (overrides?: Partial<LayoutState>): LayoutState => ({
   split: null,
   tabCounter: 4,
   keyCounter: 3,
+  issuedKeys: new Set(['A', 'B', 'C']),
   narrow: false,
   ...overrides,
 });
@@ -128,6 +129,7 @@ describe('addTab and rename', () => {
       split: null,
       tabCounter: 3,
       keyCounter: 3,
+      issuedKeys: new Set(['tab-0', 'tab-2']),
       narrow: false,
     };
     s = layoutReducer(s, { type: 'closeTab', id: 'b' });

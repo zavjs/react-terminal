@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createRef } from 'react';
 import { render, act, fireEvent } from '@testing-library/react';
 import Terminal, { createBus } from './index';
@@ -77,6 +77,44 @@ describe('TerminalHandle: newTab', () => {
     act(() => { key = ref.current!.newTab({ label: 'Scratch' }); });
     const t = ref.current!.getLayout().tabs.find(x => x.key === key)!;
     expect(t.label).toBe('Scratch');
+  });
+
+  it('accepts an explicit key when it has not been issued yet', async () => {
+    const { ref } = setupTwoTabs();
+    await flush();
+    let key = '';
+    act(() => { key = ref.current!.newTab({ key: 'scratch' }); });
+    expect(key).toBe('scratch');
+    expect(ref.current!.getLayout().tabs.map(t => t.key)).toEqual(['alpha', 'bravo', 'scratch']);
+  });
+
+  it('ignores a requested key that is already live and falls back to generated', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { ref } = setupTwoTabs();
+      await flush();
+      let key = '';
+      act(() => { key = ref.current!.newTab({ key: 'alpha' }); });
+      expect(key).not.toBe('alpha');
+      expect(key).toMatch(/^tab-/);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('ignores a requested key that was closed (never reuses)', async () => {
+    const { ref } = setupTwoTabs();
+    await flush();
+    act(() => { ref.current!.closeTab('bravo'); });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      let key = '';
+      act(() => { key = ref.current!.newTab({ key: 'bravo' }); });
+      expect(key).not.toBe('bravo');
+      expect(key).toMatch(/^tab-/);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('runs the program in the new tab', async () => {
