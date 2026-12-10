@@ -187,12 +187,34 @@ export type TerminalProps = {
 };
 
 export type RunOptions = {
-  /** Replay as if typed: `true` → 40ms per character, a number → that delay in
-   *  ms. Omitted (or `false`) submits instantly. */
-  typed?: boolean | number;
-  /** Target tab key. Defaults to the active tab. Ignored when `tabs={false}`. */
-  tab?: string;
+  /** Replay as if typed: `true` → 40ms per character, `{ delay }` → that
+   *  per-character delay in ms. Omitted (or `false`) submits instantly. */
+  typed?: boolean | { delay: number };
+  /** Bring the target tab forward before running, as `focusTab(key)` would.
+   *  Default `true`, so the replay is visible — including on narrow (phone)
+   *  layouts where only the active pane is shown. Pass `false` to run in
+   *  the background; output marks the tab unread as usual. */
+  focus?: boolean;
+  /** Aborts the run before Enter has been pressed. Once the line has been
+   *  submitted, cancellation goes through the owning program's own channels
+   *  (Ctrl-C, exit, …). */
+  signal?: AbortSignal;
 };
+
+/** Reason a `run()` was refused before anything was typed. */
+export type RunRefusedReason = 'unknown-tab' | 'locked' | 'multiline';
+
+/** Outcome of a `run()` call. `ready` means the pane is ready to accept the
+ *  next line (the shell prompt is back, a program launched by the command
+ *  is waiting at `ctx.prompt()`, that program has exited, or the line was
+ *  handed to a running program / queued as typeahead). `refused` means the
+ *  run never typed anything, with `reason` telling you why. `aborted` means
+ *  the run was cancelled before Enter — any characters typed so far are
+ *  still on the edit line for the visitor to finish. */
+export type RunResult =
+  | { status: 'ready' }
+  | { status: 'refused'; reason: RunRefusedReason }
+  | { status: 'aborted' };
 
 /** Imperative command handle for the layout. Every layout command returns
  *  `true` when it changed the layout and `false` when it was a no-op. With
@@ -210,11 +232,17 @@ export type TerminalHandle = {
   swap(): boolean;
   unsplit(): boolean;
   setRatio(ratio: number): boolean;
-  /** Type a command into the terminal as if the user had done it, then submit.
-   *  If a program owns stdin, the command is sent as program input. Any
-   *  keydown or click on the target pane while a typed replay is in flight
-   *  cancels it; already-typed characters stay in the input so the visitor
-   *  can finish editing. The promise resolves whether the run completed or
-   *  was cancelled — it never rejects. */
-  run(command: string, options?: RunOptions): Promise<void>;
+  /** Type a line into the target tab's input and submit it, as if the visitor
+   *  had done so. Equivalent in spirit to `tmux send-keys`: a Ctrl-U worth of
+   *  clear, then the text, then Enter.
+   *
+   *  `key` is the public tab key, like `focusTab(key)`. With `tabs={false}`,
+   *  the single pane's key is whatever `getLayout().tabs[0].key` returns.
+   *
+   *  Resolves `{ status: 'ready' }` at the first of: the command finished
+   *  and launched no program (prompt is back), a program it launched calls
+   *  `ctx.prompt()`, that program exits, the line is handed to a running
+   *  program's prompt, or it is queued as typeahead. The promise never
+   *  rejects — use `RunResult` to distinguish success, refusal and abort. */
+  run(key: string, line: string, options?: RunOptions): Promise<RunResult>;
 };

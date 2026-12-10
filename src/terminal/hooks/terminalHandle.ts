@@ -100,28 +100,48 @@ export const createTerminalHandle = ({
     unsplit: () => hasTabsRef.current && run({ type: 'unsplit' }),
     setRatio: (ratio) => hasTabsRef.current && run({ type: 'setRatio', ratio }),
 
-    run: async (command, options = {}) => {
-      // Target: an explicit `tab` key when `tabs` is on, otherwise whichever
-      // pane holds the active tab. In single-pane (`tabs={false}`) mode the
-      // reducer still carries one tab id, so the registry has exactly one
-      // controller to resolve against.
-      let targetId: string | null = null;
-      if (hasTabsRef.current && options.tab !== undefined) {
-        const match = stateRef.current.tabList.find(t => t.key === options.tab);
-        targetId = match ? match.id : null;
-      } else {
-        targetId = stateRef.current.activeId;
+    run: async (key, line, options = {}) => {
+      // Reject multi-line input up front so the caller gets a clear reason
+      // instead of a half-typed replay. `\r\n` and `\n` both count.
+      if (/[\r\n]/.test(line)) {
+        return { status: 'refused', reason: 'multiline' };
       }
-      if (!targetId) return;
-      const ctrl = paneControllers.current.get(targetId);
-      if (!ctrl) return;
 
-      const typed = options.typed === true
+      // The reducer always carries at least one tab id — even under
+      // `tabs={false}` — so looking up by key works uniformly.
+      const match = stateRef.current.tabList.find(t => t.key === key);
+      const targetId = match ? match.id : null;
+      if (!targetId) {
+        return { status: 'refused', reason: 'unknown-tab' };
+      }
+      const ctrl = paneControllers.current.get(targetId);
+      if (!ctrl) {
+        return { status: 'refused', reason: 'unknown-tab' };
+      }
+
+      // Bring the target forward (visible, focused) unless the caller
+      // explicitly opts out. On narrow layouts only one pane is shown, so
+      // this is what makes the replay visible there at all.
+      if (options.focus !== false && hasTabsRef.current) {
+        run({ type: 'activate', id: targetId });
+      }
+
+      const delay = options.typed === true
         ? DEFAULT_TYPED_DELAY_MS
-        : typeof options.typed === 'number'
-          ? Math.max(0, options.typed)
+        : options.typed && typeof options.typed === 'object'
+          ? Math.max(0, options.typed.delay)
           : 0;
-      await ctrl.run(command, { typed });
+
+      // Externally supplied AbortSignal: forward aborts into the controller's
+      // own signal so the pane can tear down its typed loop.
+      const ac = new AbortController();
+      const external = options.signal;
+      if (external) {
+        if (external.aborted) ac.abort();
+        else external.addEventListener('abort', () => ac.abort(), { once: true });
+      }
+
+      return ctrl.enterLine(line, { delay, signal: ac.signal });
     },
   };
 };
