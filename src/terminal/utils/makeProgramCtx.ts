@@ -17,6 +17,12 @@ type ProgramCtxOptions = {
   setInterruptHandler: (handler: (() => void) | null) => void;
   setTabTitle: (title: string) => void;
   requestExit: () => void;
+  /** Fired every time the program awaits `ctx.prompt()`. The host uses this
+   *  to resolve pending `enterLine()` promises as "ready" — the first
+   *  prompt after a run means the program is waiting for input, which from
+   *  the handle's perspective is the same thing as the shell prompt
+   *  coming back. Safe to omit. */
+  onPromptCalled?: () => void;
 };
 
 export function makeProgramCtx({
@@ -34,6 +40,7 @@ export function makeProgramCtx({
   setInterruptHandler,
   setTabTitle,
   requestExit,
+  onPromptCalled,
 }: ProgramCtxOptions): ProgramCtx {
   const managedBus = scopeBus(bus, signal);
 
@@ -52,6 +59,7 @@ export function makeProgramCtx({
     prompt: (label?) => {
       if (signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
       if (label !== undefined) setProgramPrompt(label);
+      onPromptCalled?.();
       if (inputQueueRef.current.length > 0) {
         return Promise.resolve(inputQueueRef.current.shift()!);
       }

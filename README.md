@@ -181,7 +181,45 @@ function App() {
 
 **Event** (`onLayoutChange`): fires once after mount with the initial snapshot, then after every real change. Not called for no-op actions. Ratio drags publish once at pointer release; keyboard nudges publish immediately. Under StrictMode the initial call may fire twice in development.
 
-**Handle** (`TerminalHandle`): `getLayout()`, `focusTab(key)`, `newTab({ label?, program? })`, `closeTab(key)`, `split(direction, { with? })`, `swap()`, `unsplit()`, `setRatio(ratio)`. Each command returns `true` when it changed the layout and `false` when it was a no-op (unknown key, `swap` without a split, closing the last tab). `newTab` returns the generated key or `''` when tabs are disabled. Commands never throw and never remount a pane.
+**Handle** (`TerminalHandle`): `getLayout()`, `focusTab(key)`, `newTab({ label?, program?, key? })`, `closeTab(key)`, `split(direction, { with? })`, `swap()`, `unsplit()`, `setRatio(ratio)`, `run(key, line, options?)`. Each layout command returns `true` when it changed the layout and `false` when it was a no-op (unknown key, `swap` without a split, closing the last tab). `newTab` returns the key it actually used (requested keys already issued in this session are ignored with a dev warn), or `''` when tabs are disabled. Commands never throw and never remount a pane.
+
+### `run(key, line, options?)`
+
+Types a line into the target tab and presses Enter — think `tmux send-keys`: a Ctrl-U worth of clear, then the text, then Enter. The line goes where a visitor's keystroke would:
+
+- the shell, if nothing owns stdin;
+- the current program's `ctx.prompt()`, when one is waiting;
+- the program's typeahead queue, when none is waiting (the program consumes it at its next `prompt()`).
+
+```ts
+type RunOptions = {
+  typed?: boolean | { delay: number };  // true = 40ms/char, {delay} = custom. Omitted = instant.
+  focus?: boolean;                       // default true: bring the target forward before typing.
+  signal?: AbortSignal;                  // cancels the run; see below for post-Enter behavior.
+};
+
+type RunResult =
+  | { status: 'ready' }
+  | { status: 'refused'; reason: 'unknown-tab' | 'locked' | 'multiline' }
+  | { status: 'aborted' };
+```
+
+`run()` resolves `{ status: 'ready' }` as soon as the pane is able to accept the next line: the shell prompt is back, a program launched by the command reached `ctx.prompt()`, that program exits, or the submitted line was handed to a running program. `refused` means the run never typed anything.
+
+`aborted` means the host stopped waiting — fired by a keydown or pointerdown inside the pane, `options.signal`, a tab close, or a Terminal unmount. **Before Enter** (during the typed loop) the submit never fires and partial characters stay on the edit line for the visitor to finish. **After Enter** the line has already been submitted and any launched program keeps running on its own schedule; `aborted` only tells you `run()` stopped waiting for readiness, not that the submit was undone.
+
+Two `run()` calls on the same key queue in order. Two on different keys run in parallel.
+
+```tsx
+async function demo() {
+  await term.current!.focusTab('shell');
+  const a = term.current!.run('shell', 'ls', { typed: true });
+  const b = term.current!.run('shell', 'cat notes.md');  // waits its turn
+  await Promise.all([a, b]);
+}
+```
+
+With `tabs={false}`, the single pane's key is whatever `getLayout().tabs[0].key` returns.
 
 ## How it works
 

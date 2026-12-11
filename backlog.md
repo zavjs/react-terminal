@@ -29,6 +29,7 @@ Priorities: **P1** next up, **P2** soon, **P3** nice to have. Each item names th
 - [x] Tab title control and unread dot (`setTitle`)
 - [x] `ProgramCtx.exit()` to close the owning tab
 - [x] Split view: two tabs side by side (drag and drop, `initialLayout`, four edge drop zones, narrow-container collapse)
+- [x] `run(command, { typed, tab })` on the imperative handle: type a command into a target pane and submit; keydown/click hands control back
 
 ### Demo
 - [x] The heist: COMMS plus shell split, GH0ST story bot, `transfer` command, mission checklist
@@ -124,7 +125,7 @@ Built on the process interface from the architecture proposal: programs receive 
 
 ## 6. Embedding API
 
-- [ ] **P1 · `run(command, { typed })`** so an outer page can type into the terminal, with an optional per-character delay. Powers the demo's Watch mode and clickable command chips.
+- [x] **P1 · `run(command, { typed })`** so an outer page can type into the terminal, with an optional per-character delay. Powers the demo's Watch mode and clickable command chips.
 - [ ] **P2 · `onReady`, `onExit`, `onOutput` events** for hosts that react to what happens inside
 - [ ] **P3 · Read-only mode** for docs embeds that only play scripted sessions
 

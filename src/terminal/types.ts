@@ -186,20 +186,48 @@ export type TerminalProps = {
   onLayoutChange?: (layout: TerminalLayout) => void;
 };
 
-/** Imperative command handle for the layout. Every command returns `true` when
- *  it changed the layout and `false` when it was a no-op. With `tabs={false}`
- *  every layout command returns `false`. Commands never throw. */
+export type RunOptions = {
+  /** `true` → 40ms per character; `{ delay }` → custom per-char delay.
+   *  Omitted (or `false`) submits instantly. */
+  typed?: boolean | { delay: number };
+  /** Bring the target tab forward before running. Default `true`. */
+  focus?: boolean;
+  /** Cancels the run. Before Enter: stops typing, the submit never fires,
+   *  partial text stays on the edit line. After Enter: the line has
+   *  already been submitted and any launched program keeps running — the
+   *  signal only short-circuits `run()`'s wait for readiness, which then
+   *  resolves `aborted`. */
+  signal?: AbortSignal;
+};
+
+/** Reason a `run()` was refused before anything was typed. */
+export type RunRefusedReason = 'unknown-tab' | 'locked' | 'multiline';
+
+/** Outcome of a `run()` call. `ready` means the pane can accept the next
+ *  line, `refused` means nothing was typed, `aborted` means the host
+ *  stopped waiting. See README for the full semantics. */
+export type RunResult =
+  | { status: 'ready' }
+  | { status: 'refused'; reason: RunRefusedReason }
+  | { status: 'aborted' };
+
+/** Imperative handle on the terminal. Layout commands return `true` on
+ *  change and `false` on a no-op; `tabs={false}` makes layout commands
+ *  no-ops. Commands never throw. */
 export type TerminalHandle = {
-  /** The current snapshot — the same object the last `onLayoutChange` call
-   *  received. Reflects state at the last commit, not pending changes. */
+  /** Current frozen layout snapshot (matches the last `onLayoutChange`). */
   getLayout(): TerminalLayout;
   focusTab(key: string): boolean;
-  /** Opens a new tab (optionally running `program`) and focuses it.
-   *  Returns the new tab's key, or `''` when tabs are disabled. */
-  newTab(options?: { label?: string; program?: Program }): string;
+  /** Open and focus a new tab. `key` assigns a specific public key; a key
+   *  already issued in this session (live or closed) is ignored with a
+   *  dev-mode warning. Returns the actual key, or `''` if tabs are off. */
+  newTab(options?: { label?: string; program?: Program; key?: string }): string;
   closeTab(key: string): boolean;
   split(direction: 'row' | 'column', options?: { with?: string }): boolean;
   swap(): boolean;
   unsplit(): boolean;
   setRatio(ratio: number): boolean;
+  /** Type a line into the target tab and submit it, like `tmux send-keys`.
+   *  Never rejects; inspect `RunResult` for success/refusal/abort. */
+  run(key: string, line: string, options?: RunOptions): Promise<RunResult>;
 };

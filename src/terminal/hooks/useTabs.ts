@@ -5,6 +5,7 @@ import type { TabConfig, InitialLayout } from '../types';
 import type { Tab, Split } from '../split/types';
 import { resolveInitialLayout } from '../split/resolveInitialLayout';
 import { seedTabKeys } from './tabKeys';
+import { isDev } from '../utils/isDev';
 import {
   layoutReducer,
   visibleIdsOf,
@@ -43,7 +44,7 @@ export const useTabs = ({ tabs, initialLayout, registry }: UseTabsArgs): UseTabs
       ? tabs.map(cfg => ({ id: nanoid(), cfg, label: cfg.label }))
       : [{ id: nanoid(), label: 'Terminal 1' }];
     const seeded = seedTabKeys(inputs);
-    if (import.meta.env.DEV && seeded.duplicates.length > 0) {
+    if (isDev && seeded.duplicates.length > 0) {
       const dupes = Array.from(new Set(seeded.duplicates)).join(', ');
       console.warn(`[react-terminal] Duplicate tab keys in TabConfig: ${dupes}. Kept the first, generated keys for the rest.`);
     }
@@ -55,6 +56,7 @@ export const useTabs = ({ tabs, initialLayout, registry }: UseTabsArgs): UseTabs
       split,
       tabCounter: 2,
       keyCounter: seeded.keyCounter,
+      issuedKeys: new Set(seeded.tabs.map(t => t.key)),
       narrow: false,
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps

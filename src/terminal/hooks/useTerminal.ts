@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { nanoid } from 'nanoid';
 import type { Tree, LogEntry, TerminalProps, Bus, Program } from '../types';
 import { resolveCommands } from '../commands';
@@ -7,6 +7,7 @@ import { parse } from '../utils/lex';
 import { useCompletion } from './useCompletion';
 import { makeProgramCtx } from '../utils/makeProgramCtx';
 import { applyOutput, renderLine, emptyLineState, type LineState } from '../utils/output';
+import { createReadySignal } from '../utils/readySignal';
 
 const NOP_BUS: Bus = {
   send: () => {},
@@ -20,6 +21,10 @@ type UseTerminalOptions = TerminalProps & {
   /** True when this pane begins as an interactive shell (no autoStart program).
    *  Controls whether the `motd` banner is seeded into the initial log. */
   isShellSession?: boolean;
+  /** Optional external tree ref. When supplied, every pane under the same
+   *  Terminal shares this ref so synchronous back-to-back runs across
+   *  tabs see each other's filesystem writes before React commits. */
+  externalTreeRef?: React.MutableRefObject<Tree>;
 };
 
 const DEFAULT_MOTD = (info: { lastLogin: string }) =>
@@ -49,6 +54,7 @@ export const useTerminal = ({
   onTitleChange,
   onOutput,
   onExit,
+  externalTreeRef,
 }: UseTerminalOptions) => {
   const bus = useMemo(() => externalBus ?? NOP_BUS, [externalBus]);
 
@@ -59,15 +65,29 @@ export const useTerminal = ({
 
   const tree = isControlled ? controlledTree! : internalTree;
 
+  // Synchronous refs for the shell's read-write state. `execute` reads
+  // through these so two `run()` calls in the same tick (`mkdir a` then
+  // `mkdir b`) see each other's effects instead of both racing on the
+  // pre-render tree. React setters fire alongside so paint catches up.
+  // When a parent Terminal supplies `externalTreeRef`, every pane shares
+  // it — so cross-tab synchronous writes compose instead of overwriting
+  // each other.
+  const localTreeRef = useRef<Tree>(tree);
+  const treeRef = externalTreeRef ?? localTreeRef;
+  treeRef.current = tree;
+  const cwdRef = useRef<string[]>([]);
+
   const setTree = useCallback((newTree: Tree) => {
+    treeRef.current = newTree;
     if (isControlled) {
       onTreeChangeRef.current?.(newTree);
     } else {
       setInternalTree(newTree);
     }
-  }, [isControlled]);
+  }, [isControlled, treeRef]);
 
   const [cwd, setCwd] = useState<string[]>([]);
+  cwdRef.current = cwd;
   const [lastLogin] = useState(() => new Date().toUTCString());
   const [log, setLog] = useState<LogEntry[]>(() => {
     if (!isShellSession) return [];
@@ -77,22 +97,44 @@ export const useTerminal = ({
   });
   const [openLine, setOpenLine] = useState<LineState | null>(null);
   const openLineRef = useRef<LineState | null>(null);
+  // The line discipline's edit buffer. React is the source of truth; the
+  // contenteditable element is synced to this value via a layout effect in
+  // the pane. Enter, Tab completion, history and `run()` all read and write
+  // this state, never `textContent`.
+  const [line, setLine] = useState('');
   const [history, setHistory] = useState<string[]>([]);
+  // `execute` reads history through this ref to stay a stable callback
+  // without going stale — paired state keeps the renderer in sync.
+  const historyRef = useRef<string[]>([]);
+  historyRef.current = history;
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [isProgramRunning, setIsProgramRunning] = useState(false);
+  // Synchronous mirror of `isProgramRunning`. Program routing in `run()`
+  // can be reached through a promise continuation before the next render
+  // commits the state, so the ref — updated exactly at `launchProgram`
+  // and at program exit — is what tells the submit path which channel
+  // (shell vs program stdin) owns the line *right now*.
+  const isProgramRunningRef = useRef(false);
   const [programPrompt, setProgramPrompt] = useState<string | null>(null);
   const [inputLocked, setInputLocked] = useState(false);
+  // Synchronous mirror of `inputLocked`, same reasoning as
+  // `isProgramRunningRef`: a queued `run()` released through a promise
+  // continuation can beat the render that publishes `inputLocked=true`,
+  // and must refuse the submission instead of writing to a dead pane.
+  const inputLockedRef = useRef(false);
   const echoEnabledRef = useRef(true);
   const interruptHandlerRef = useRef<(() => void) | null>(null);
 
   const promptResolverRef = useRef<((value: string) => void) | null>(null);
   const inputQueueRef = useRef<string[]>([]);
   const abortControllerRef = useRef<AbortController | null>(null);
+  // Pane-ready waiters. `notify()` fires at the four ready points (shell
+  // prompt back, program prompt, program exit, line handed to a program);
+  // `wait(signal)` resolves `true` on notify or `false` on abort.
+  const [ready] = useState(createReadySignal);
   const programHistoryRef = useRef<string[]>([]);
   const programHistoryIndexRef = useRef(-1);
   const programCompleterRef = useRef<((input: string) => string[]) | null>(null);
-  const treeRef = useRef(tree);
-  treeRef.current = tree;
 
   const allCommands = useMemo(() => resolveCommands(extraCommands), [extraCommands]);
 
@@ -169,6 +211,7 @@ export const useTerminal = ({
     programHistoryRef.current = [];
     programHistoryIndexRef.current = -1;
     programCompleterRef.current = null;
+    isProgramRunningRef.current = true;
     setIsProgramRunning(true);
     setProgramPrompt('');
 
@@ -187,6 +230,7 @@ export const useTerminal = ({
       setInterruptHandler: (handler) => { interruptHandlerRef.current = handler; },
       setTabTitle: (title) => onTitleChangeRef.current?.(title),
       requestExit: () => onExitRef.current?.(),
+      onPromptCalled: ready.notify,
     });
 
     program.run(ctx)
@@ -211,21 +255,37 @@ export const useTerminal = ({
         programHistoryRef.current = [];
         programHistoryIndexRef.current = -1;
         programCompleterRef.current = null;
+        isProgramRunningRef.current = false;
         setIsProgramRunning(false);
         setProgramPrompt(null);
         if (opts?.isFirstProgram) {
           appendLog('[Process completed]', 'output');
+          // Flip the ref before notify so a queued `run()` released by the
+          // notify sees the lock on its re-check.
+          inputLockedRef.current = true;
           setInputLocked(true);
         }
+        // Program exited: any `run()` still waiting for ready after a
+        // command that launched this program can resolve now.
+        ready.notify();
       });
-  }, [appendLog, writeOutput, closeOpenLine, bus]);
+  }, [appendLog, writeOutput, closeOpenLine, bus, ready]);
 
   const execute = useCallback((raw: string) => {
+    // Read from the refs so successive synchronous `run()` calls (both in
+    // a React event handler, before a re-render has a chance to publish
+    // the new tree/cwd) see each other's effects — `mkdir a` then
+    // `mkdir b` both land, and `cd docs` then `pwd` prints the new path.
     const { command, result, newTree, outputRedirected, redirectError } =
-      runCommand(raw, tree, cwd, allCommands, history);
+      runCommand(raw, treeRef.current, cwdRef.current, allCommands, historyRef.current);
 
     if (newTree) setTree(newTree);
-    if (result.cwd !== undefined) setCwd(result.cwd);
+    if (result.cwd !== undefined) {
+      // Advance the ref synchronously so a follow-up call in the same
+      // tick sees the new cwd before React re-renders.
+      cwdRef.current = result.cwd;
+      setCwd(result.cwd);
+    }
     if (result.clear) { setLog([]); openLineRef.current = null; setOpenLine(null); }
 
     if (redirectError) appendLog(redirectError, 'error');
@@ -237,14 +297,20 @@ export const useTerminal = ({
     onCommand?.(command, result);
 
     const argv = parse(raw).argv;
-    const cwdStr = '/' + cwd.join('/');
+    const cwdStr = '/' + cwdRef.current.join('/');
     const ok = !result.error && !redirectError;
     bus.send('shell:command', { raw, command, argv, cwd: cwdStr, ok });
 
     if (result.program) {
       launchProgram(result.program, argv);
+      // Readiness is published by `launchProgram` (first prompt or exit).
+      // Leave the ready waiters pending so they see the right signal.
+    } else {
+      // No program launched: the shell prompt is already back. Any `run()`
+      // call that registered a ready waiter before submit resolves here.
+      ready.notify();
     }
-  }, [tree, cwd, allCommands, appendLog, onCommand, setTree, launchProgram, bus]);
+  }, [allCommands, appendLog, onCommand, setTree, launchProgram, bus, ready]);
 
   const submitInput = useCallback((value: string, currentPrompt: string) => {
     closeOpenLine();
@@ -268,7 +334,10 @@ export const useTerminal = ({
     } else {
       inputQueueRef.current.push(value);
     }
-  }, [closeOpenLine]);
+    // The line has been handed off (direct prompt resolution or typeahead).
+    // From `run()`'s perspective the pane is ready for the next line now.
+    ready.notify();
+  }, [closeOpenLine, ready]);
 
   const navigateProgramHistory = useCallback((dir: 'up' | 'down'): string | null => {
     const h = programHistoryRef.current;
@@ -330,6 +399,9 @@ export const useTerminal = ({
     prompt,
     programPrompt,
     inputLocked,
+    line,
+    setLine,
+    waitForNextReady: ready.wait,
     submitInput,
     submitProgramInput,
     abortProgram,
@@ -340,6 +412,8 @@ export const useTerminal = ({
     clearLog,
     complete,
     isProgramRunning,
+    isProgramRunningRef,
+    inputLockedRef,
     appendLog,
   };
 };

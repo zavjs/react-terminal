@@ -40,6 +40,10 @@ export default tseslint.config(
       'react-hooks/refs': 'off',
       'react-hooks/set-state-in-effect': 'off',
       'react-hooks/set-state-in-render': 'off',
+      // Same rationale as `react-hooks/refs`: flags intentional in-render
+      // ref mirroring, including the shared-tree-ref pattern that lets
+      // cross-tab synchronous `run()`s see each other's filesystem writes.
+      'react-hooks/immutability': 'off',
     },
   },
 );

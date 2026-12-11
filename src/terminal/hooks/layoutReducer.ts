@@ -2,6 +2,7 @@ import type { Tab, Split } from '../split/types';
 import { SPLIT_RATIO_MIN, SPLIT_RATIO_MAX } from '../split/constants';
 import type { DropAction } from '../split/dropAction';
 import type { Program } from '../types';
+import { nextGeneratedKey } from './tabKeys';
 export type LayoutState = {
   tabList: Tab[];
   activeId: string;
@@ -11,12 +12,17 @@ export type LayoutState = {
    *  `tab-<n>` the host passed in, then bumped by 1 on every addTab, so a
    *  generated key never repeats, even after the live tab is closed. */
   keyCounter: number;
+  /** Every key ever handed out in this session — live, closed, or
+   *  host-supplied. Explicit keys in `addTab` are only honored when they
+   *  are not already here, so a `run()` call that targets a key can never
+   *  hit a resurrected tab that happens to share a name with a dead one. */
+  issuedKeys: Set<string>;
   narrow: boolean;
 };
 
 export type LayoutAction =
   | { type: 'activate'; id: string }
-  | { type: 'addTab'; id: string; label?: string; program?: Program }
+  | { type: 'addTab'; id: string; label?: string; program?: Program; key?: string }
   | { type: 'closeTab'; id: string }
   | { type: 'rename'; id: string; label: string }
   | { type: 'markUnread'; id: string }
@@ -102,15 +108,31 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
 
     case 'addTab': {
       const label = action.label ?? `Terminal ${state.tabCounter}`;
-      // Counter is seeded past every host-supplied `tab-<n>` and only ever
-      // grows, so `tab-<keyCounter>` never collides with a live or closed key.
-      const key = `tab-${state.keyCounter}`;
+      // Explicit key only wins when it has never been issued in this
+      // session. Otherwise fall back to the generated counter.
+      // `nextGeneratedKey` skips past any explicit key (live or closed)
+      // that would collide, so `newTab({ key: 'tab-5' })` can never be
+      // echoed by a later auto-generated `tab-5`.
+      const explicit = action.key;
+      const useExplicit = explicit !== undefined && !state.issuedKeys.has(explicit);
+      let key: string;
+      let nextCounter: number;
+      if (useExplicit) {
+        key = explicit as string;
+        nextCounter = state.keyCounter;
+      } else {
+        const generated = nextGeneratedKey(state.issuedKeys, state.keyCounter);
+        key = generated.key;
+        nextCounter = generated.nextCounter;
+      }
       // When a split is open, a plain focus change would leave the new tab
       // hidden. Replace the slot that currently holds activeId so the new tab
       // actually renders, the same rule `activate` uses for hidden targets.
       const nextSplit = state.split && !state.narrow
         ? replaceSlot(state.split, state.activeId, action.id)
         : state.split;
+      const nextIssued = new Set(state.issuedKeys);
+      nextIssued.add(key);
       return {
         ...state,
         tabList: [
@@ -120,7 +142,8 @@ export const layoutReducer = (state: LayoutState, action: LayoutAction): LayoutS
         activeId: action.id,
         split: nextSplit,
         tabCounter: state.tabCounter + 1,
-        keyCounter: state.keyCounter + 1,
+        keyCounter: nextCounter,
+        issuedKeys: nextIssued,
       };
     }
 

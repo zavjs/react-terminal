@@ -1,35 +1,80 @@
-import { useRef, useEffect, useCallback } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject } from 'react';
-import type { TerminalProps, Program } from './types';
+import { useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, FormEvent, MutableRefObject } from 'react';
+import type { TerminalProps, Program, Tree } from './types';
 import { useTerminal } from './hooks/useTerminal';
 import { ansiToSpans } from './utils/ansi';
 import { renderLine } from './utils/output';
+import { usePinToBottom } from './hooks/usePinToBottom';
+import { useProgrammaticRun } from './hooks/useProgrammaticRun';
+import type { PaneControllerRegistry } from './hooks/paneControllers';
 import styles from './Terminal.module.css';
 
 export type TerminalPaneProps = TerminalProps & {
   autoStart?: Program;
   tabId?: string;
   registry?: MutableRefObject<Map<string, AbortController>>;
+  paneControllers?: MutableRefObject<PaneControllerRegistry>;
+  /** Shared synchronous tree ref — every pane under one Terminal reads
+   *  and writes the same ref so cross-tab back-to-back runs compose. */
+  sharedTreeRef?: MutableRefObject<Tree>;
   onTitleChange?: (title: string) => void;
   onOutput?: () => void;
   onExit?: () => void;
   autoFocus?: boolean;
 };
 
+const placeCaretAtEnd = (el: HTMLElement): void => {
+  const range = document.createRange();
+  const sel = window.getSelection();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  sel?.removeAllRanges();
+  sel?.addRange(range);
+};
+
 export const TerminalPane = (props: TerminalPaneProps) => {
-  const { autoStart, tabId, registry, onTitleChange, onOutput, onExit, autoFocus = true, ...terminalProps } = props;
+  const { autoStart, tabId, registry, paneControllers, sharedTreeRef, onTitleChange, onOutput, onExit, autoFocus = true, ...terminalProps } = props;
   const {
     log, openLine, prompt, programPrompt, inputLocked,
+    line, setLine, waitForNextReady,
     submitInput, submitProgramInput, abortProgram,
     launchProgram, navigateHistory, navigateProgramHistory, programCompleterRef,
     clearLog, complete,
-    isProgramRunning,
-  } = useTerminal({ ...terminalProps, onTitleChange, onOutput, onExit, isShellSession: !autoStart });
+    isProgramRunning, isProgramRunningRef, inputLockedRef,
+  } = useTerminal({ ...terminalProps, onTitleChange, onOutput, onExit, isShellSession: !autoStart, externalTreeRef: sharedTreeRef });
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLDivElement>(null);
   const completionsRef = useRef<string[]>([]);
   const completionIdxRef = useRef(0);
+
+  // Keep the contenteditable in sync with `line`. During user typing the
+  // browser updates the DOM first and our `onInput` handler mirrors the new
+  // value into state — this effect sees no divergence then and skips. On
+  // programmatic writes (history, completion, run, Ctrl-U, submit clear) the
+  // DOM still holds the previous value, so we overwrite it and park the
+  // caret at the end.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    if (el.textContent !== line) {
+      el.textContent = line;
+      // Only move the caret when this pane already owns focus. Placing a
+      // selection inside a background contenteditable can pull focus in
+      // some browsers, which would then activate the wrong tab through
+      // `onFocusCapture` — defeating a `run()` with `focus: false`, and
+      // stealing any selection the visitor had made in another pane.
+      if (document.activeElement === el) placeCaretAtEnd(el);
+    }
+  }, [line]);
+
+  const { cancelActiveRun } = useProgrammaticRun({
+    tabId, paneControllers,
+    setLine, waitForNextReady,
+    submitInput, submitProgramInput,
+    prompt, programPrompt,
+    isProgramRunningRef, inputLockedRef,
+  });
 
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus();
@@ -46,78 +91,46 @@ export const TerminalPane = (props: TerminalPaneProps) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (containerRef.current) {
-      containerRef.current.scrollTop = containerRef.current.scrollHeight;
-    }
-  }, [log, openLine]);
-
-  // `scrollHeight` reads 0 while a pane is `display: none`, so output
-  // received while hidden can't be scrolled at the time — reattach to
-  // the bottom whenever the pane changes size.
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    if (typeof ResizeObserver === 'undefined') return;
-    const AT_BOTTOM_THRESHOLD_PX = 8;
-    let wasAtBottom = true;
-    const onScroll = () => {
-      wasAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight < AT_BOTTOM_THRESHOLD_PX;
-    };
-    const observer = new ResizeObserver(() => {
-      if (wasAtBottom) el.scrollTop = el.scrollHeight;
-    });
-    el.addEventListener('scroll', onScroll);
-    observer.observe(el);
-    return () => {
-      el.removeEventListener('scroll', onScroll);
-      observer.disconnect();
-    };
-  }, []);
-
-  const setInputValue = useCallback((text: string) => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.textContent = text;
-    const range = document.createRange();
-    const sel = window.getSelection();
-    range.selectNodeContents(el);
-    range.collapse(false);
-    sel?.removeAllRanges();
-    sel?.addRange(range);
-  }, []);
+  usePinToBottom(containerRef, [log, openLine]);
 
   const resetCompletion = () => {
     completionsRef.current = [];
     completionIdxRef.current = 0;
   };
 
+  const handleInput = useCallback((event: FormEvent<HTMLDivElement>) => {
+    setLine(event.currentTarget.textContent ?? '');
+  }, [setLine]);
+
   const handleKeyDown = useCallback((event: ReactKeyboardEvent) => {
     if (inputLocked) return;
+    // A user keystroke returns control to the visitor mid-replay. We only
+    // tear down the run — the keystroke itself continues through its normal
+    // path so what they typed lands in the input alongside any characters
+    // already written by the typed replay.
+    cancelActiveRun();
     if (event.key === 'Tab') {
       event.preventDefault();
       if (isProgramRunning) {
         const completer = programCompleterRef.current;
         if (!completer) return;
-        const input = inputRef.current?.textContent ?? '';
         if (!completionsRef.current.length) {
-          completionsRef.current = completer(input);
+          completionsRef.current = completer(line);
           completionIdxRef.current = 0;
         }
         const matches = completionsRef.current;
         if (!matches.length) return;
-        setInputValue(matches[completionIdxRef.current]);
+        setLine(matches[completionIdxRef.current]);
         completionIdxRef.current = (completionIdxRef.current + 1) % matches.length;
         return;
       }
-      const input = inputRef.current?.textContent ?? '';
       if (!completionsRef.current.length) {
-        completionsRef.current = complete(input);
+        completionsRef.current = complete(line);
         completionIdxRef.current = 0;
       }
       const matches = completionsRef.current;
       if (!matches.length) return;
-      setInputValue(matches[completionIdxRef.current]);
+      setLine(matches[completionIdxRef.current]);
       completionIdxRef.current = (completionIdxRef.current + 1) % matches.length;
       return;
     }
@@ -128,11 +141,11 @@ export const TerminalPane = (props: TerminalPaneProps) => {
       event.preventDefault();
       if (isProgramRunning) {
         const value = navigateProgramHistory('up');
-        if (value !== null) setInputValue(value);
+        if (value !== null) setLine(value);
         return;
       }
       const value = navigateHistory('up');
-      if (value !== null) setInputValue(value);
+      if (value !== null) setLine(value);
       return;
     }
 
@@ -140,25 +153,33 @@ export const TerminalPane = (props: TerminalPaneProps) => {
       event.preventDefault();
       if (isProgramRunning) {
         const value = navigateProgramHistory('down');
-        setInputValue(value ?? '');
+        setLine(value ?? '');
         return;
       }
       const value = navigateHistory('down');
-      setInputValue(value ?? '');
+      setLine(value ?? '');
       return;
     }
 
     if (event.ctrlKey && event.key === 'c') {
       event.preventDefault();
       if (isProgramRunning) abortProgram();
-      setInputValue('');
+      setLine('');
+      return;
+    }
+
+    // Readline-style kill-line-backward: clears the whole edit buffer,
+    // matching the first behavior most shells give Ctrl-U.
+    if (event.ctrlKey && event.key === 'u') {
+      event.preventDefault();
+      setLine('');
       return;
     }
 
     if (event.key === 'Enter') {
       event.preventDefault();
-      const value = inputRef.current?.textContent?.trim() ?? '';
-      setInputValue('');
+      const value = line.trim();
+      setLine('');
       if (isProgramRunning) {
         submitProgramInput(value, prompt);
         return;
@@ -175,12 +196,13 @@ export const TerminalPane = (props: TerminalPaneProps) => {
       clearLog();
       return;
     }
-  }, [prompt, submitInput, submitProgramInput, abortProgram, isProgramRunning, inputLocked, navigateHistory, navigateProgramHistory, programCompleterRef, setInputValue, clearLog, complete]);
+  }, [prompt, submitInput, submitProgramInput, abortProgram, isProgramRunning, inputLocked, navigateHistory, navigateProgramHistory, programCompleterRef, line, setLine, clearLog, complete, cancelActiveRun]);
 
   return (
     <div
       ref={containerRef}
       className={styles.container}
+      onPointerDown={cancelActiveRun}
       onClick={() => inputRef.current?.focus()}
     >
       <div className={styles.content}>
@@ -214,6 +236,7 @@ export const TerminalPane = (props: TerminalPaneProps) => {
             className={styles.input}
             contentEditable={!inputLocked}
             suppressContentEditableWarning
+            onInput={handleInput}
             onKeyDown={handleKeyDown}
           />
         </div>
