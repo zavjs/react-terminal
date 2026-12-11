@@ -689,6 +689,42 @@ describe('TerminalHandle: run', () => {
     expect(events[0].ok).toBe(true);
   });
 
+  it('signal aborted while queued resolves aborted without typing or submitting', async () => {
+    // A long-running program that never resolves readiness on its own.
+    const parker: Program = {
+      name: 'park',
+      async run(ctx) { await new Promise(() => { void ctx; }); },
+    };
+    const parkCmd: Command = {
+      name: 'park',
+      description: 'park: hangs',
+      execute: () => ({ program: parker }),
+    };
+    const seen: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        commands={[parkCmd]}
+        onCommand={(cmd) => seen.push(cmd)}
+      />
+    );
+    await flush();
+    // First call starts the parker; its ready wait never resolves.
+    const first = ref.current!.run(DEFAULT_KEY, 'park');
+    void first;
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    // Second call joins the queue behind the parker. Aborting its signal
+    // must release it without typing or submitting its line.
+    const ac = new AbortController();
+    const p = ref.current!.run(DEFAULT_KEY, 'pwd', { signal: ac.signal });
+    ac.abort();
+    let result;
+    await act(async () => { result = await p; });
+    expect(result).toEqual({ status: 'aborted' });
+    expect(seen).toEqual(['park']);
+  });
+
   it('signal aborted before Enter resolves aborted', async () => {
     const ref = createRef<TerminalHandle>();
     render(<Terminal ref={ref} />);

@@ -137,12 +137,24 @@ export const createTerminalHandle = ({
       if (/[\r\n]/.test(line)) {
         return Promise.resolve<RunResult>({ status: 'refused', reason: 'multiline' });
       }
+      // Already-cancelled runs never join the queue — they'd just block
+      // behind a predecessor they were never going to wait on anyway.
+      if (options.signal?.aborted) {
+        return Promise.resolve<RunResult>({ status: 'aborted' });
+      }
 
       // Chain on the queue for this key so successive runs on the same tab
       // land in order. Resolution (not success) releases the next entry —
       // a cancelled run still lets the queued one start.
       const prev = runQueues.get(key) ?? Promise.resolve();
-      const next = prev.then(async (): Promise<RunResult> => {
+      let cancelledWhileQueued = false;
+      const onQueueAbort = () => { cancelledWhileQueued = true; };
+      options.signal?.addEventListener('abort', onQueueAbort, { once: true });
+
+      const work = prev.then(async (): Promise<RunResult> => {
+        options.signal?.removeEventListener('abort', onQueueAbort);
+        if (cancelledWhileQueued) return { status: 'aborted' };
+
         // Resolve late, inside the queue, so a tab that closed while
         // queued fails with the right reason instead of stale data.
         const match = stateRef.current.tabList.find(t => t.key === key);
@@ -164,12 +176,24 @@ export const createTerminalHandle = ({
         return ctrl.enterLine(line, { delay: toDelay(options.typed), signal });
       });
 
-      runQueues.set(key, next);
-      next.finally(() => {
-        if (runQueues.get(key) === next) runQueues.delete(key);
+      runQueues.set(key, work);
+      work.finally(() => {
+        if (runQueues.get(key) === work) runQueues.delete(key);
       });
 
-      return next;
+      // The queue stays blocked by the predecessor (even if it never
+      // resolves), but the caller sees `aborted` as soon as its signal
+      // fires — it isn't held hostage by someone else's run.
+      return new Promise<RunResult>((resolve) => {
+        const onCallerAbort = () => resolve({ status: 'aborted' });
+        if (options.signal) {
+          options.signal.addEventListener('abort', onCallerAbort, { once: true });
+        }
+        work.then((r) => {
+          options.signal?.removeEventListener('abort', onCallerAbort);
+          resolve(r);
+        });
+      });
     },
   };
 };
