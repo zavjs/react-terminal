@@ -67,7 +67,12 @@ export const useProgrammaticRun = (args: Args): UseProgrammaticRunReturn => {
       if (signal.aborted) return { status: 'aborted' };
       // Re-check: the pane may have locked mid-type (first-program exit
       // during replay), and writing to the shared filesystem would be wrong.
-      if (live.current.inputLockedRef.current) return { status: 'refused', reason: 'locked' };
+      // Clear the line too so a locked pane doesn't end up showing orphan
+      // characters that `refused` claims were never typed.
+      if (live.current.inputLockedRef.current) {
+        setLine('');
+        return { status: 'refused', reason: 'locked' };
+      }
       setLine('');
 
       // Blank shell line: mirrors a visitor's Enter on an empty prompt.
