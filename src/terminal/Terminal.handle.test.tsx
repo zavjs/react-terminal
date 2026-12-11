@@ -759,37 +759,60 @@ describe('TerminalHandle: run', () => {
   });
 
   it('focus brings a hidden tab forward even in narrow mode', async () => {
-    const received: string[] = [];
-    const prog: Program = {
-      name: 'listen',
-      async run(ctx) {
-        while (!ctx.signal.aborted) {
-          const v = await ctx.prompt();
-          received.push(v);
-        }
-      },
-    };
-    const ref = createRef<TerminalHandle>();
-    const { container } = render(
-      <Terminal
-        ref={ref}
-        tabs={[
-          { label: 'A', key: 'alpha' },
-          { label: 'B', key: 'bravo', program: prog },
-        ]}
-      />
-    );
-    await flush();
-    // Force narrow by shrinking the wrapper below the breakpoint so the
-    // narrow collapse hides the inactive pane.
-    const wrapper = container.firstElementChild as HTMLElement;
-    Object.defineProperty(wrapper, 'clientWidth', { configurable: true, value: 300 });
-    wrapper.dispatchEvent(new Event('resize'));
-    await flush();
-    // Alpha is active. run('bravo') must bring bravo forward and still submit.
-    await act(async () => { await ref.current!.run('bravo', 'hi'); });
-    expect(received).toEqual(['hi']);
-    expect(ref.current!.getLayout().activeTab).toBe('bravo');
+    // `useNarrowWrapper` enters narrow mode through a ResizeObserver entry,
+    // not clientWidth or a `resize` event. Mock RO so we can fire an entry
+    // with contentRect.width = 300 and watch the layout flip to narrow —
+    // otherwise the test could pass against a regression confined to the
+    // narrow-mode path.
+    type ROCallback = (entries: Array<{ contentRect: { width: number } }>) => void;
+    const callbacks: ROCallback[] = [];
+    const g = globalThis as unknown as { ResizeObserver: unknown };
+    const originalRO = g.ResizeObserver;
+    class MockResizeObserver {
+      private cb: ROCallback;
+      constructor(cb: ROCallback) { this.cb = cb; callbacks.push(cb); }
+      observe() {}
+      unobserve() {}
+      disconnect() {
+        const i = callbacks.indexOf(this.cb);
+        if (i >= 0) callbacks.splice(i, 1);
+      }
+    }
+    g.ResizeObserver = MockResizeObserver;
+    try {
+      const received: string[] = [];
+      const prog: Program = {
+        name: 'listen',
+        async run(ctx) {
+          while (!ctx.signal.aborted) {
+            const v = await ctx.prompt();
+            received.push(v);
+          }
+        },
+      };
+      const ref = createRef<TerminalHandle>();
+      render(
+        <Terminal
+          ref={ref}
+          tabs={[
+            { label: 'A', key: 'alpha' },
+            { label: 'B', key: 'bravo', program: prog },
+          ]}
+        />
+      );
+      await flush();
+      // Fire a 300px entry so `useNarrowWrapper` dispatches setNarrow(true).
+      await act(async () => {
+        callbacks.forEach((cb) => cb([{ contentRect: { width: 300 } }]));
+      });
+      expect(ref.current!.getLayout().narrow).toBe(true);
+      // Alpha is active. run('bravo') must bring bravo forward and still submit.
+      await act(async () => { await ref.current!.run('bravo', 'hi'); });
+      expect(received).toEqual(['hi']);
+      expect(ref.current!.getLayout().activeTab).toBe('bravo');
+    } finally {
+      g.ResizeObserver = originalRO;
+    }
   });
 
   it('ready: typeahead to a busy program is also treated as ready', async () => {

@@ -51,6 +51,18 @@ describe('createReadySignal', () => {
     rs.notify();
   });
 
+  it('a notify followed by a synchronous abort still resolves true', async () => {
+    // If a program calls ctx.prompt() and a sync bus handler then aborts
+    // the run's signal, the notify fired first — the result must be ready,
+    // not aborted.
+    const rs = createReadySignal();
+    const ac = new AbortController();
+    const p = rs.wait(ac.signal);
+    rs.notify();
+    ac.abort();
+    expect(await p).toBe(true);
+  });
+
   it('removes the abort listener once a waiter resolves through notify', async () => {
     const rs = createReadySignal();
     const ac = new AbortController();
