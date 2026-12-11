@@ -153,7 +153,7 @@ export const startWatch = (
           handle.focusTab(step.tab);
         } else if (step.kind === 'type') {
           const typed = step.typed ?? typedDefault;
-          await handle.run(step.command, { typed, tab: SHELL_TAB });
+          await handle.run(SHELL_TAB, step.command, { typed: { delay: typed } });
         } else if (step.kind === 'awaitProgress') {
           await waitForProgress(step.done, step.timeoutMs ?? 10000);
         } else {

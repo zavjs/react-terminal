@@ -20,7 +20,7 @@ const makeHandle = (overrides: Partial<TerminalHandle> = {}): TerminalHandle => 
   swap: vi.fn(() => true),
   unsplit: vi.fn(() => true),
   setRatio: vi.fn(() => true),
-  run: vi.fn(async () => {}),
+  run: vi.fn(async () => ({ status: 'ready' as const })),
   ...overrides,
 });
 
@@ -29,7 +29,10 @@ describe('startWatch', () => {
     const calls: string[] = [];
     const handle = makeHandle({
       focusTab: vi.fn((key: string) => { calls.push(`focus:${key}`); return true; }),
-      run: vi.fn(async (command: string) => { calls.push(`run:${command}`); }),
+      run: vi.fn(async (_key: string, command: string) => {
+        calls.push(`run:${command}`);
+        return { status: 'ready' as const };
+      }),
     });
     const script: WatchStep[] = [
       { kind: 'focus', tab: 'shell' },
@@ -42,15 +45,15 @@ describe('startWatch', () => {
   });
 
   it('routes typed commands to the shell tab with a per-char delay', async () => {
-    const run = vi.fn(async () => {});
+    const run = vi.fn(async () => ({ status: 'ready' as const }));
     const handle = makeHandle({ run });
     const script: WatchStep[] = [{ kind: 'type', command: 'ls' }];
     await startWatch(handle, { script, globalTarget: noopTarget, typedDelayMs: 25 }).done;
-    expect(run).toHaveBeenCalledWith('ls', { typed: 25, tab: 'shell' });
+    expect(run).toHaveBeenCalledWith('shell', 'ls', { typed: { delay: 25 } });
   });
 
   it('cancel() stops the script mid-sequence', async () => {
-    const run = vi.fn(async () => {});
+    const run = vi.fn(async () => ({ status: "ready" as const }));
     const handle = makeHandle({ run });
     const script: WatchStep[] = [
       { kind: 'wait', ms: 1000 },
@@ -70,7 +73,7 @@ describe('startWatch', () => {
       },
       removeEventListener: () => {},
     };
-    const run = vi.fn(async () => {});
+    const run = vi.fn(async () => ({ status: "ready" as const }));
     const handle = makeHandle({ run });
     const script: WatchStep[] = [
       { kind: 'wait', ms: 1000 },
@@ -110,7 +113,10 @@ describe('startWatch', () => {
     const bus = createBus<HeistEvents>();
     const order: string[] = [];
     const handle = makeHandle({
-      run: vi.fn(async (cmd: string) => { order.push(`run:${cmd}`); }),
+      run: vi.fn(async (_key: string, cmd: string) => {
+        order.push(`run:${cmd}`);
+        return { status: 'ready' as const };
+      }),
     });
     const script: WatchStep[] = [
       { kind: 'awaitProgress', done: 1, timeoutMs: 500 },
@@ -129,7 +135,7 @@ describe('startWatch', () => {
   it('awaitProgress resolves immediately when the bus has already surpassed the target', async () => {
     const bus = createBus<HeistEvents>();
     bus.send('mission:progress', { done: 2, total: 3, complete: false });
-    const handle = makeHandle({ run: vi.fn(async () => {}) });
+    const handle = makeHandle({ run: vi.fn(async () => ({ status: "ready" as const })) });
     const script: WatchStep[] = [
       { kind: 'awaitProgress', done: 1, timeoutMs: 5000 },
       { kind: 'type', command: 'ls' },
@@ -141,13 +147,13 @@ describe('startWatch', () => {
     const watch = startWatch(handle, { script, globalTarget: noopTarget, bus });
     bus.send('mission:progress', { done: 2, total: 3, complete: false });
     await watch.done;
-    expect(handle.run).toHaveBeenCalledWith('ls', expect.objectContaining({ tab: 'shell' }));
+    expect(handle.run).toHaveBeenCalledWith('shell', 'ls', expect.objectContaining({ typed: { delay: expect.any(Number) } }));
   });
 
   it('awaitProgress resolves after its timeout even without a progress event', async () => {
     const bus = createBus<HeistEvents>();
     const started = Date.now();
-    const handle = makeHandle({ run: vi.fn(async () => {}) });
+    const handle = makeHandle({ run: vi.fn(async () => ({ status: "ready" as const })) });
     const script: WatchStep[] = [
       { kind: 'awaitProgress', done: 99, timeoutMs: 40 },
       { kind: 'type', command: 'ls' },
@@ -158,7 +164,7 @@ describe('startWatch', () => {
   });
 
   it('awaitProgress without a bus falls through instantly', async () => {
-    const handle = makeHandle({ run: vi.fn(async () => {}) });
+    const handle = makeHandle({ run: vi.fn(async () => ({ status: "ready" as const })) });
     const script: WatchStep[] = [
       { kind: 'awaitProgress', done: 1, timeoutMs: 10000 },
       { kind: 'type', command: 'ls' },
