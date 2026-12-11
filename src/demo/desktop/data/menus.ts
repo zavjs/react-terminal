@@ -42,6 +42,10 @@ type BuildArgs = {
   posts: MenuPost[];
   copyEmail: () => void | Promise<void>;
   restart: () => void;
+  /** Kick off the scripted mission replay. Supplied by the host alongside
+   *  the terminal handle. When omitted, the Watch Replay row stays
+   *  disabled — the menu can be built before the terminal is ready. */
+  watch?: () => void;
   /** Optional Window menu built from the TerminalLayout snapshot. */
   windowMenu?: Menu;
 };
@@ -80,7 +84,9 @@ const buildHenri = ({ copyEmail }: BuildArgs): Menu => ({
   ],
 });
 
-const buildProjects = (): Menu => ({
+// Kept but unused while the Projects menu is hidden. Underscore prefix lets
+// the eslint rule leave it alone; drop the prefix when restoring the entry.
+const _buildProjects = (): Menu => ({
   id: 'projects',
   title: 'Projects',
   // Shortcuts omitted: ⌘1..⌘9 are reserved for the Window menu's tab switcher,
@@ -129,23 +135,28 @@ const buildLinks = (): Menu => ({
   ],
 });
 
-const buildHeist = ({ restart }: BuildArgs): Menu => ({
+const buildHeist = ({ restart, watch }: BuildArgs): Menu => ({
   id: 'heist',
   title: 'Heist',
   items: [
-    { kind: 'disabled', id: 'replay', label: 'Watch Replay (0:25)', shortcut: '⌘P' },
+    watch
+      ? { kind: 'action', id: 'replay', label: 'Watch Replay (0:25)', shortcut: '⌘P', onSelect: watch }
+      : { kind: 'disabled', id: 'replay', label: 'Watch Replay (0:25)', shortcut: '⌘P' },
     { kind: 'action', id: 'restart', label: 'Restart Mission', shortcut: '⌘N', onSelect: restart },
     sep('sep-1'),
     { kind: 'link', id: 'how-built', label: 'How It Was Built…', href: REACT_TERMINAL_URL },
   ],
 });
 
-/** Build the menu bar. Pure. Ordering: Henri · Projects · Writing · Links ·
- *  Heist · Window (when supplied). */
+/** Build the menu bar. Pure. Ordering: Henri · Writing · Links · Heist ·
+ *  Window (when supplied).
+ *
+ *  Projects is temporarily hidden: the two linked projects still point at
+ *  `#` placeholders. `buildProjects` is kept in the file (and the `projects`
+ *  menu id reserved) so restoring the entry is a one-line change. */
 export const buildMenus = (args: BuildArgs): Menu[] => {
   const menus = [
     buildHenri(args),
-    buildProjects(),
     buildWriting(args),
     buildLinks(),
     buildHeist(args),

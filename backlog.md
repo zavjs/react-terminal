@@ -184,8 +184,8 @@ A full-width bar at the top of the page, outside the terminal window, styled as 
 
 Needed by the phone version of the top bar, and the main reason `run()` exists.
 
-- [ ] One click plays the whole mission in about 25 seconds using `run()`: `ls`, `cat mission.txt`, `transfer resume.md GH0ST`, ending on the links menu
-- [ ] Any key or click hands control back to the visitor mid-replay
+- [x] One click plays the whole mission in about 25 seconds using `run()`: `ls`, `cat mission.txt`, `transfer resume.md GH0ST`, ending on the links menu
+- [x] Any key or click hands control back to the visitor mid-replay
 
 ### Sharing and reach (P1)
 

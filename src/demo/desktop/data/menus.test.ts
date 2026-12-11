@@ -14,9 +14,11 @@ const defaultArgs = () => ({
 const findMenu = (menus: Menu[], id: string) => menus.find(m => m.id === id)!;
 
 describe('buildMenus: structure', () => {
-  it('returns five menus in Mac OS 9 order', () => {
+  it('returns the four active menus in Mac OS 9 order', () => {
+    // Projects is temporarily hidden; the helper is kept in the source for
+    // easy restoration but is not included in the menu bar.
     const menus = buildMenus(defaultArgs());
-    expect(menus.map(m => m.id)).toEqual(['henri', 'projects', 'writing', 'links', 'heist']);
+    expect(menus.map(m => m.id)).toEqual(['henri', 'writing', 'links', 'heist']);
   });
 
   it('appends the Window menu after Heist when supplied', () => {
@@ -72,21 +74,10 @@ describe('buildMenus: Henri', () => {
   });
 });
 
-describe('buildMenus: Projects', () => {
-  it('marks The Heist as checked', () => {
-    const projects = findMenu(buildMenus(defaultArgs()), 'projects');
-    const heist = projects.items.find(i => i.id === 'heist')!;
-    expect(heist.kind).toBe('check');
-    expect(heist.kind === 'check' ? heist.checked : false).toBe(true);
-  });
-
-  it('does not define its own ⌘1..⌘3 shortcuts (reserved for the Window tab switcher)', () => {
-    const projects = findMenu(buildMenus(defaultArgs()), 'projects');
-    projects.items.forEach(item => {
-      if ('shortcut' in item && item.shortcut) {
-        expect(item.shortcut.startsWith('⌘')).toBe(false);
-      }
-    });
+describe('buildMenus: Projects (currently hidden)', () => {
+  it('is not present in the menu bar', () => {
+    const menus = buildMenus(defaultArgs());
+    expect(menus.find(m => m.id === 'projects')).toBeUndefined();
   });
 });
 
@@ -171,11 +162,27 @@ describe('buildMenus: Links', () => {
 });
 
 describe('buildMenus: Heist', () => {
-  it('has Watch Replay (disabled), Restart Mission, separator, How It Was Built', () => {
+  it('has Watch Replay, Restart Mission, separator, How It Was Built in order', () => {
     const heist = findMenu(buildMenus(defaultArgs()), 'heist');
     expect(heist.items.map(i => i.id)).toEqual(['replay', 'restart', 'sep-1', 'how-built']);
+  });
+
+  it('Watch Replay stays disabled when no watch handler is supplied', () => {
+    const heist = findMenu(buildMenus(defaultArgs()), 'heist');
     const replay = heist.items.find(i => i.id === 'replay')!;
     expect(replay.kind).toBe('disabled');
+  });
+
+  it('Watch Replay becomes an action and fires the handler when supplied', () => {
+    let called = 0;
+    const heist = findMenu(
+      buildMenus({ ...defaultArgs(), watch: () => { called++; } }),
+      'heist',
+    );
+    const replay = heist.items.find(i => i.id === 'replay')!;
+    expect(replay.kind).toBe('action');
+    if (replay.kind === 'action') replay.onSelect();
+    expect(called).toBe(1);
   });
 
   it('Restart Mission calls the supplied handler', () => {
