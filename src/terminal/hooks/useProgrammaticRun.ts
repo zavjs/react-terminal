@@ -17,7 +17,8 @@ type Args = {
    *  tick and can lie to the routing check when a promise continuation
    *  wakes between launch and the next render. */
   isProgramRunningRef: MutableRefObject<boolean>;
-  inputLocked: boolean;
+  /** Synchronous mirror of `inputLocked`, same reason as above. */
+  inputLockedRef: MutableRefObject<boolean>;
 };
 
 type UseProgrammaticRunReturn = {
@@ -45,7 +46,7 @@ export const useProgrammaticRun = (args: Args): UseProgrammaticRunReturn => {
     line: string,
     opts: { delay: number; signal: AbortSignal },
   ): Promise<RunResult> => {
-    if (live.current.inputLocked) return { status: 'refused', reason: 'locked' };
+    if (live.current.inputLockedRef.current) return { status: 'refused', reason: 'locked' };
 
     runAbortRef.current?.abort();
     const own = new AbortController();
@@ -66,7 +67,7 @@ export const useProgrammaticRun = (args: Args): UseProgrammaticRunReturn => {
       if (signal.aborted) return { status: 'aborted' };
       // Re-check: the pane may have locked mid-type (first-program exit
       // during replay), and writing to the shared filesystem would be wrong.
-      if (live.current.inputLocked) return { status: 'refused', reason: 'locked' };
+      if (live.current.inputLockedRef.current) return { status: 'refused', reason: 'locked' };
       setLine('');
 
       // Blank shell line: mirrors a visitor's Enter on an empty prompt.

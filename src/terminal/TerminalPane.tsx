@@ -37,7 +37,7 @@ export const TerminalPane = (props: TerminalPaneProps) => {
     submitInput, submitProgramInput, abortProgram,
     launchProgram, navigateHistory, navigateProgramHistory, programCompleterRef,
     clearLog, complete,
-    isProgramRunning, isProgramRunningRef,
+    isProgramRunning, isProgramRunningRef, inputLockedRef,
   } = useTerminal({ ...terminalProps, onTitleChange, onOutput, onExit, isShellSession: !autoStart });
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -70,7 +70,7 @@ export const TerminalPane = (props: TerminalPaneProps) => {
     setLine, waitForNextReady,
     submitInput, submitProgramInput,
     prompt, programPrompt,
-    isProgramRunningRef, inputLocked,
+    isProgramRunningRef, inputLockedRef,
   });
 
   useEffect(() => {

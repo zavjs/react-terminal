@@ -104,6 +104,11 @@ export const useTerminal = ({
   const isProgramRunningRef = useRef(false);
   const [programPrompt, setProgramPrompt] = useState<string | null>(null);
   const [inputLocked, setInputLocked] = useState(false);
+  // Synchronous mirror of `inputLocked`, same reasoning as
+  // `isProgramRunningRef`: a queued `run()` released through a promise
+  // continuation can beat the render that publishes `inputLocked=true`,
+  // and must refuse the submission instead of writing to a dead pane.
+  const inputLockedRef = useRef(false);
   const echoEnabledRef = useRef(true);
   const interruptHandlerRef = useRef<(() => void) | null>(null);
 
@@ -242,6 +247,9 @@ export const useTerminal = ({
         setProgramPrompt(null);
         if (opts?.isFirstProgram) {
           appendLog('[Process completed]', 'output');
+          // Flip the ref before notify so a queued `run()` released by the
+          // notify sees the lock on its re-check.
+          inputLockedRef.current = true;
           setInputLocked(true);
         }
         // Program exited: any `run()` still waiting for ready after a
@@ -392,6 +400,7 @@ export const useTerminal = ({
     complete,
     isProgramRunning,
     isProgramRunningRef,
+    inputLockedRef,
     appendLog,
   };
 };
