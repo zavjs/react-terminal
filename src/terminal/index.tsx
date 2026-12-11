@@ -133,6 +133,7 @@ const Terminal = forwardRef<TerminalHandle, TerminalProps>((props, ref) => {
           tabId={tab.id}
           registry={registry}
           paneControllers={paneControllers}
+          sharedTreeRef={sharedTreeRef}
           onTitleChange={(title) => dispatch({ type: 'rename', id: tab.id, label: title })}
           onOutput={() => dispatch({ type: 'markUnread', id: tab.id })}
           onExit={() => closeTab(tab.id)}
@@ -146,6 +147,7 @@ const Terminal = forwardRef<TerminalHandle, TerminalProps>((props, ref) => {
       bus={activeBus}
       tabId={layoutState.tabList[0]?.id}
       paneControllers={paneControllers}
+      sharedTreeRef={sharedTreeRef}
     />
   );
 

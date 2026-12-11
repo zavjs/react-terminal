@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { nanoid } from 'nanoid';
 import type { Tree, LogEntry, TerminalProps, Bus, Program } from '../types';
 import { resolveCommands } from '../commands';
@@ -21,6 +21,10 @@ type UseTerminalOptions = TerminalProps & {
   /** True when this pane begins as an interactive shell (no autoStart program).
    *  Controls whether the `motd` banner is seeded into the initial log. */
   isShellSession?: boolean;
+  /** Optional external tree ref. When supplied, every pane under the same
+   *  Terminal shares this ref so synchronous back-to-back runs across
+   *  tabs see each other's filesystem writes before React commits. */
+  externalTreeRef?: React.MutableRefObject<Tree>;
 };
 
 const DEFAULT_MOTD = (info: { lastLogin: string }) =>
@@ -50,6 +54,7 @@ export const useTerminal = ({
   onTitleChange,
   onOutput,
   onExit,
+  externalTreeRef,
 }: UseTerminalOptions) => {
   const bus = useMemo(() => externalBus ?? NOP_BUS, [externalBus]);
 
@@ -64,7 +69,11 @@ export const useTerminal = ({
   // through these so two `run()` calls in the same tick (`mkdir a` then
   // `mkdir b`) see each other's effects instead of both racing on the
   // pre-render tree. React setters fire alongside so paint catches up.
-  const treeRef = useRef(tree);
+  // When a parent Terminal supplies `externalTreeRef`, every pane shares
+  // it — so cross-tab synchronous writes compose instead of overwriting
+  // each other.
+  const localTreeRef = useRef<Tree>(tree);
+  const treeRef = externalTreeRef ?? localTreeRef;
   treeRef.current = tree;
   const cwdRef = useRef<string[]>([]);
 
@@ -75,7 +84,7 @@ export const useTerminal = ({
     } else {
       setInternalTree(newTree);
     }
-  }, [isControlled]);
+  }, [isControlled, treeRef]);
 
   const [cwd, setCwd] = useState<string[]>([]);
   cwdRef.current = cwd;

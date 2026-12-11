@@ -1,6 +1,6 @@
 import { useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, FormEvent, MutableRefObject } from 'react';
-import type { TerminalProps, Program } from './types';
+import type { TerminalProps, Program, Tree } from './types';
 import { useTerminal } from './hooks/useTerminal';
 import { ansiToSpans } from './utils/ansi';
 import { renderLine } from './utils/output';
@@ -14,6 +14,9 @@ export type TerminalPaneProps = TerminalProps & {
   tabId?: string;
   registry?: MutableRefObject<Map<string, AbortController>>;
   paneControllers?: MutableRefObject<PaneControllerRegistry>;
+  /** Shared synchronous tree ref — every pane under one Terminal reads
+   *  and writes the same ref so cross-tab back-to-back runs compose. */
+  sharedTreeRef?: MutableRefObject<Tree>;
   onTitleChange?: (title: string) => void;
   onOutput?: () => void;
   onExit?: () => void;
@@ -30,7 +33,7 @@ const placeCaretAtEnd = (el: HTMLElement): void => {
 };
 
 export const TerminalPane = (props: TerminalPaneProps) => {
-  const { autoStart, tabId, registry, paneControllers, onTitleChange, onOutput, onExit, autoFocus = true, ...terminalProps } = props;
+  const { autoStart, tabId, registry, paneControllers, sharedTreeRef, onTitleChange, onOutput, onExit, autoFocus = true, ...terminalProps } = props;
   const {
     log, openLine, prompt, programPrompt, inputLocked,
     line, setLine, waitForNextReady,
@@ -38,7 +41,7 @@ export const TerminalPane = (props: TerminalPaneProps) => {
     launchProgram, navigateHistory, navigateProgramHistory, programCompleterRef,
     clearLog, complete,
     isProgramRunning, isProgramRunningRef, inputLockedRef,
-  } = useTerminal({ ...terminalProps, onTitleChange, onOutput, onExit, isShellSession: !autoStart });
+  } = useTerminal({ ...terminalProps, onTitleChange, onOutput, onExit, isShellSession: !autoStart, externalTreeRef: sharedTreeRef });
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLDivElement>(null);

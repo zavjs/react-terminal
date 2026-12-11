@@ -538,6 +538,41 @@ describe('TerminalHandle: run', () => {
     expect(outputs.some((l) => l.includes('pwd'))).toBe(true);
   });
 
+  it('cross-tab synchronous runs share the filesystem (mkdir a on alpha, mkdir b on bravo)', async () => {
+    // A later `ls` reflects both the directory the other tab created and
+    // the one this tab created only if both panes write through the same
+    // synchronous tree ref. Observed through `onCommand` — the parent
+    // Terminal owns the tree internally.
+    const outputs: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        tabs={[
+          { label: 'A', key: 'alpha' },
+          { label: 'B', key: 'bravo' },
+        ]}
+        onCommand={(cmd, result) => {
+          if (cmd !== 'ls') return;
+          if (Array.isArray(result.output)) outputs.push(...result.output);
+          else if (typeof result.output === 'string') outputs.push(result.output);
+        }}
+      />
+    );
+    await flush();
+    await act(async () => {
+      await Promise.all([
+        ref.current!.run('alpha', 'mkdir a', { focus: false }),
+        ref.current!.run('bravo', 'mkdir b', { focus: false }),
+      ]);
+    });
+    // Drain the queue, then ls either tab — the result must list both.
+    await act(async () => { await ref.current!.run('alpha', 'ls', { focus: false }); });
+    const joined = outputs.join('\n');
+    expect(joined).toMatch(/\ba\b/);
+    expect(joined).toMatch(/\bb\b/);
+  });
+
   it('two synchronous runs: cd then pwd see the updated cwd', async () => {
     const outputs: string[] = [];
     const ref = createRef<TerminalHandle>();
