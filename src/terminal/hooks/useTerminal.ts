@@ -94,6 +94,10 @@ export const useTerminal = ({
   // this state, never `textContent`.
   const [line, setLine] = useState('');
   const [history, setHistory] = useState<string[]>([]);
+  // `execute` reads history through this ref to stay a stable callback
+  // without going stale — paired state keeps the renderer in sync.
+  const historyRef = useRef<string[]>([]);
+  historyRef.current = history;
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [isProgramRunning, setIsProgramRunning] = useState(false);
   // Synchronous mirror of `isProgramRunning`. Program routing in `run()`
@@ -264,7 +268,7 @@ export const useTerminal = ({
     // the new tree/cwd) see each other's effects — `mkdir a` then
     // `mkdir b` both land, and `cd docs` then `pwd` prints the new path.
     const { command, result, newTree, outputRedirected, redirectError } =
-      runCommand(raw, treeRef.current, cwdRef.current, allCommands, history);
+      runCommand(raw, treeRef.current, cwdRef.current, allCommands, historyRef.current);
 
     if (newTree) setTree(newTree);
     if (result.cwd !== undefined) {

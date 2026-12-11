@@ -515,6 +515,29 @@ describe('TerminalHandle: run', () => {
     expect(final).toEqual(['a', 'b']);
   });
 
+  it('history: a later `history` command sees commands committed earlier', async () => {
+    // Regression: with execute reading history through a captured closure,
+    // the first command committed after mount never appeared in later
+    // `history` output once the tree/cwd deps were removed.
+    const outputs: string[] = [];
+    const ref = createRef<TerminalHandle>();
+    render(
+      <Terminal
+        ref={ref}
+        onCommand={(cmd, result) => {
+          if (cmd !== 'history') return;
+          if (Array.isArray(result.output)) outputs.push(...result.output);
+          else if (typeof result.output === 'string') outputs.push(result.output);
+        }}
+      />
+    );
+    await flush();
+    await act(async () => { await ref.current!.run(DEFAULT_KEY, 'pwd'); });
+    await flush();
+    await act(async () => { await ref.current!.run(DEFAULT_KEY, 'history'); });
+    expect(outputs.some((l) => l.includes('pwd'))).toBe(true);
+  });
+
   it('two synchronous runs: cd then pwd see the updated cwd', async () => {
     const outputs: string[] = [];
     const ref = createRef<TerminalHandle>();
