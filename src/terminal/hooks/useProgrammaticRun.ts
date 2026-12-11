@@ -90,6 +90,10 @@ export const useProgrammaticRun = (args: Args): UseProgrammaticRunReturn => {
         // visible, so forward through `reportError` (or `console.error`).
         if (typeof reportError === 'function') reportError(err);
         else console.error(err);
+        // Abort our own signal so the ready waiter unregisters — otherwise
+        // a thrown submit leaves a dangling waiter in the ready set that
+        // only a later real readiness event would clear.
+        own.abort();
         return { status: 'ready' };
       }
       return (await ready) ? { status: 'ready' } : { status: 'aborted' };
